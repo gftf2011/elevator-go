@@ -117,6 +117,37 @@ func (Paste) New(id string, userId string, title *string, text string, expiratio
 	return paste, nil
 }
 
+func (p *Paste) IsBurnAfterRead() bool {
+	return p.ExpirationType == BURN_AFTER_READ
+}
+
+func (p *Paste) IsExpired() bool {
+	var duration time.Duration
+	switch p.ExpirationType {
+	case TEN_MINUTES:
+		duration = 10 * time.Minute
+	case ONE_HOUR:
+		duration = time.Hour
+	case ONE_DAY:
+		duration = 24 * time.Hour
+	case ONE_WEEK:
+		duration = 7 * 24 * time.Hour
+	case TWO_WEEKS:
+		duration = 14 * 24 * time.Hour
+	case ONE_MONTH:
+		duration = 30 * 24 * time.Hour
+	case TWO_MONTHS:
+		duration = 60 * 24 * time.Hour
+	case SIX_MONTHS:
+		duration = 180 * 24 * time.Hour
+	case ONE_YEAR:
+		duration = 365 * 24 * time.Hour
+	default:
+		return false
+	}
+	return time.Now().After(p.CreatedAt.Add(duration))
+}
+
 func (p *Paste) VerifyPassword(password string) bool {
 	if p.Password == nil || p.Salt == nil {
 		return false

@@ -199,3 +199,67 @@ func TestNewPaste_WhenTextIsExactly10000Characters_ThenShouldReturnNewPaste(t *t
 		t.Fatalf("unexpected error for text of exactly 10000 characters: %v", err)
 	}
 }
+
+func TestIsExpired_WhenExpirationTypeIsNever_ThenShouldReturnFalse(t *testing.T) {
+	paste := &Paste{
+		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),
+		ExpirationType: NEVER,
+	}
+
+	if paste.IsExpired() {
+		t.Error("expected IsExpired to return false for NEVER expiration type")
+	}
+}
+
+func TestIsExpired_WhenExpirationTypeIsBurnAfterRead_ThenShouldReturnFalse(t *testing.T) {
+	paste := &Paste{
+		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),
+		ExpirationType: BURN_AFTER_READ,
+	}
+
+	if paste.IsExpired() {
+		t.Error("expected IsExpired to return false for BURN_AFTER_READ expiration type")
+	}
+}
+
+func TestIsExpired_WhenPasteIsNotYetExpired_ThenShouldReturnFalse(t *testing.T) {
+	paste := &Paste{
+		CreatedAt:      time.Now().Add(-5 * time.Minute),
+		ExpirationType: TEN_MINUTES,
+	}
+
+	if paste.IsExpired() {
+		t.Error("expected IsExpired to return false when paste has not yet expired")
+	}
+}
+
+func TestIsExpired_WhenPasteHasExpired_ThenShouldReturnTrue(t *testing.T) {
+	cases := []struct {
+		name           string
+		expirationType EXPIRATION_TYPE
+		createdAt      time.Time
+	}{
+		{"TEN_MINUTES", TEN_MINUTES, time.Now().Add(-(10*time.Minute + time.Second))},
+		{"ONE_HOUR", ONE_HOUR, time.Now().Add(-(time.Hour + time.Second))},
+		{"ONE_DAY", ONE_DAY, time.Now().Add(-(24*time.Hour + time.Second))},
+		{"ONE_WEEK", ONE_WEEK, time.Now().Add(-(7*24*time.Hour + time.Second))},
+		{"TWO_WEEKS", TWO_WEEKS, time.Now().Add(-(14*24*time.Hour + time.Second))},
+		{"ONE_MONTH", ONE_MONTH, time.Now().Add(-(30*24*time.Hour + time.Second))},
+		{"TWO_MONTHS", TWO_MONTHS, time.Now().Add(-(60*24*time.Hour + time.Second))},
+		{"SIX_MONTHS", SIX_MONTHS, time.Now().Add(-(180*24*time.Hour + time.Second))},
+		{"ONE_YEAR", ONE_YEAR, time.Now().Add(-(365*24*time.Hour + time.Second))},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paste := &Paste{
+				CreatedAt:      tc.createdAt,
+				ExpirationType: tc.expirationType,
+			}
+
+			if !paste.IsExpired() {
+				t.Errorf("expected IsExpired to return true for %s expiration type", tc.name)
+			}
+		})
+	}
+}

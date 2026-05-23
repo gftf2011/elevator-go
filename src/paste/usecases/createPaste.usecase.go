@@ -4,12 +4,12 @@ import (
 	"errors"
 
 	"paste-bin-go/src/paste/domain"
+	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
 type CreatePasteInput struct {
-	ID             string
 	UserID         string
 	Title          *string
 	Text           string
@@ -25,12 +25,13 @@ type CreatePasteOutput struct {
 }
 
 type CreatePasteUseCase struct {
-	pasteRepository pasteRepositories.PasteRepository
-	userRepository  userRepositories.UserRepository
+	pasteRepository 	pasteRepositories.PasteRepository
+	userRepository 	 	userRepositories.UserRepository
+	pasteGateway       	pasteGateways.PasteGateway
 }
 
-func NewCreatePasteUseCase(pasteRepository pasteRepositories.PasteRepository, userRepository userRepositories.UserRepository) *CreatePasteUseCase {
-	return &CreatePasteUseCase{pasteRepository: pasteRepository, userRepository: userRepository}
+func NewCreatePasteUseCase(pasteRepository pasteRepositories.PasteRepository, userRepository userRepositories.UserRepository, pasteGateway pasteGateways.PasteGateway) *CreatePasteUseCase {
+	return &CreatePasteUseCase{pasteRepository: pasteRepository, userRepository: userRepository, pasteGateway: pasteGateway}
 }
 
 func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutput, error) {
@@ -39,7 +40,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 	}
 
 	paste, err := domain.Paste{}.New(
-		input.ID,
+		uc.pasteGateway.GetId(),
 		input.UserID,
 		input.Title,
 		input.Text,

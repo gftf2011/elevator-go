@@ -18,6 +18,14 @@ func (m *mockUserRepository) FindById(id string) (*userDomain.User, error) {
 	return m.user, m.err
 }
 
+type mockPasteGateway struct {
+	id string
+}
+
+func (m *mockPasteGateway) GetId() string {
+	return m.id
+}
+
 type mockPasteRepository struct {
 	err error
 }
@@ -26,32 +34,19 @@ func (m *mockPasteRepository) Save(paste *pasteDomain.Paste) error {
 	return m.err
 }
 
-func makeUser() *userDomain.User {
-	return &userDomain.User{
-		ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Nickname:  "john",
-		Email:     "john@example.com",
-		CreatedAt: time.Now(),
-	}
-}
-
-func makeValidInput() CreatePasteInput {
-	return CreatePasteInput{
-		ID:             "aB3x9Z1q",
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
-		Exposure:       pasteDomain.PUBLIC,
-	}
-}
-
 func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
 		&mockUserRepository{err: errors.New("not found")},
+		&mockPasteGateway{id: "aB3x9Z1q"},
 	)
 
-	_, err := uc.Execute(makeValidInput())
+	_, err := uc.Execute(CreatePasteInput{
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Text:           "Hello, World!",
+		ExpirationType: pasteDomain.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
 
 	if err == nil {
 		t.Fatal("expected error when user is not found, got nil")
@@ -64,13 +59,21 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
-		&mockUserRepository{user: makeUser()},
+		&mockUserRepository{user: &userDomain.User{
+			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			Nickname:  "john",
+			Email:     "john@example.com",
+			CreatedAt: time.Now(),
+		}},
+		&mockPasteGateway{id: "aB3x9Z1q"},
 	)
 
-	input := makeValidInput()
-	input.Text = ""
-
-	_, err := uc.Execute(input)
+	_, err := uc.Execute(CreatePasteInput{
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Text:           "",
+		ExpirationType: pasteDomain.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
 
 	if err == nil {
 		t.Fatal("expected error for invalid paste, got nil")
@@ -80,10 +83,21 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{err: errors.New("database error")},
-		&mockUserRepository{user: makeUser()},
+		&mockUserRepository{user: &userDomain.User{
+			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			Nickname:  "john",
+			Email:     "john@example.com",
+			CreatedAt: time.Now(),
+		}},
+		&mockPasteGateway{id: "aB3x9Z1q"},
 	)
 
-	_, err := uc.Execute(makeValidInput())
+	_, err := uc.Execute(CreatePasteInput{
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Text:           "Hello, World!",
+		ExpirationType: pasteDomain.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
 
 	if err == nil {
 		t.Fatal("expected error when repository save fails, got nil")
@@ -94,18 +108,24 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 }
 
 func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
-	uc := NewCreatePasteUseCase(
-		&mockPasteRepository{},
-		&mockUserRepository{user: makeUser()},
-	)
-
 	title := "My Paste"
 	folder := "my-folder"
 	password := "secret"
 	tags := []string{"go", "test"}
 
+	idGateway := &mockPasteGateway{id: "aB3x9Z1q"}
+	uc := NewCreatePasteUseCase(
+		&mockPasteRepository{},
+		&mockUserRepository{user: &userDomain.User{
+			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			Nickname:  "john",
+			Email:     "john@example.com",
+			CreatedAt: time.Now(),
+		}},
+		idGateway,
+	)
+
 	input := CreatePasteInput{
-		ID:             "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &title,
 		Text:           "Hello, World!",
@@ -121,8 +141,8 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if output.Paste.ID != input.ID {
-		t.Errorf("expected ID %q, got %q", input.ID, output.Paste.ID)
+	if output.Paste.ID != idGateway.id {
+		t.Errorf("expected ID %q, got %q", idGateway.id, output.Paste.ID)
 	}
 	if output.Paste.UserId != input.UserID {
 		t.Errorf("expected UserId %q, got %q", input.UserID, output.Paste.UserId)
@@ -156,10 +176,21 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
-		&mockUserRepository{user: makeUser()},
+		&mockUserRepository{user: &userDomain.User{
+			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			Nickname:  "john",
+			Email:     "john@example.com",
+			CreatedAt: time.Now(),
+		}},
+		&mockPasteGateway{id: "aB3x9Z1q"},
 	)
 
-	output, err := uc.Execute(makeValidInput())
+	output, err := uc.Execute(CreatePasteInput{
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Text:           "Hello, World!",
+		ExpirationType: pasteDomain.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

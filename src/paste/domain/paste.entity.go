@@ -62,7 +62,6 @@ func (p *Paste) validate() error {
 	validation.Id.Validate(p.ID, n)
 	validation.UserId.Validate(p.UserId, n)
 	validation.Title.Validate(*p.Title, n)
-	validation.Text.Validate(p.Text, n)
 
 	if n.HasErrors() {
 		return n.Error()
@@ -70,7 +69,7 @@ func (p *Paste) validate() error {
 	return nil
 }
 
-func (Paste) New(id string, userId string, title *string, text string, expirationType EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
+func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
 	createdAt := time.Now()
 	if title == nil {
 		defaultTitle := "UNTITLED"
@@ -100,7 +99,7 @@ func (Paste) New(id string, userId string, title *string, text string, expiratio
 		ID:             id,
 		UserId:         userId,
 		Title:          title,
-		Text:           text,
+		BucketPath:     bucketPath,
 		CreatedAt:      createdAt,
 		ExpirationType: expirationType,
 		Exposure:       exposure,
@@ -164,7 +163,7 @@ type Paste struct {
 	ID 				string
 	UserId	 		string
 	Title	 		*string
-	Text 			string
+	BucketPath 			string
 	CreatedAt 		time.Time
 	ExpirationType	EXPIRATION_TYPE
 	Exposure		EXPOSURE

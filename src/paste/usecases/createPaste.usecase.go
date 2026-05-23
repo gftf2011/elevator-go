@@ -25,13 +25,24 @@ type CreatePasteOutput struct {
 }
 
 type CreatePasteUseCase struct {
-	pasteRepository 	pasteRepositories.PasteRepository
-	userRepository 	 	userRepositories.UserRepository
-	pasteGateway       	pasteGateways.PasteGateway
+	pasteRepository pasteRepositories.PasteRepository
+	userRepository  userRepositories.UserRepository
+	pasteGateway    pasteGateways.PasteGateway
+	storageGateway  pasteGateways.PasteStorageGateway
 }
 
-func NewCreatePasteUseCase(pasteRepository pasteRepositories.PasteRepository, userRepository userRepositories.UserRepository, pasteGateway pasteGateways.PasteGateway) *CreatePasteUseCase {
-	return &CreatePasteUseCase{pasteRepository: pasteRepository, userRepository: userRepository, pasteGateway: pasteGateway}
+func NewCreatePasteUseCase(
+	pasteRepository pasteRepositories.PasteRepository,
+	userRepository userRepositories.UserRepository,
+	pasteGateway pasteGateways.PasteGateway,
+	storageGateway pasteGateways.PasteStorageGateway,
+) *CreatePasteUseCase {
+	return &CreatePasteUseCase{
+		pasteRepository: pasteRepository,
+		userRepository:  userRepository,
+		pasteGateway:    pasteGateway,
+		storageGateway:  storageGateway,
+	}
 }
 
 func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutput, error) {
@@ -39,11 +50,18 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		return nil, errors.New("user not found")
 	}
 
+	id := uc.pasteGateway.GetId()
+
+	bucketPath, err := uc.storageGateway.Upload(id, input.Text)
+	if err != nil {
+		return nil, err
+	}
+
 	paste, err := domain.Paste{}.New(
-		uc.pasteGateway.GetId(),
+		id,
 		input.UserID,
 		input.Title,
-		input.Text,
+		bucketPath,
 		input.ExpirationType,
 		input.Exposure,
 		input.Folder,

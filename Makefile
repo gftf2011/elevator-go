@@ -1,7 +1,10 @@
-.PHONY: test test-verbose test-coverage
+.PHONY: test test-unit test-verbose test-coverage
 
 test:
 	go test ./...
+
+test-unit:
+	go test -short ./...
 
 test-verbose:
 	go test -v ./...

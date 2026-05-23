@@ -1,21 +1,22 @@
 package validation
 
+import "paste-bin-go/src/shared/domain/notification"
+
 type TextValidation struct {
 	steps []Step
 }
 
-func (v TextValidation) Validate(text string) bool {
+func (v TextValidation) Validate(text string, n *notification.Notification) {
 	for _, step := range v.steps {
-		if !step.Verify(text) {
-			return false
+		if !step.verify(text) {
+			n.AddError(step.message)
 		}
 	}
-	return true
 }
 
 var Text = TextValidation{
 	steps: []Step{
-		{verify: func(title string) bool { return len(title) > 0 }},
-		{verify: func(title string) bool { return len(title) <= 10000 }},
+		{verify: func(text string) bool { return len(text) > 0 }, message: "invalid Text: must not be empty"},
+		{verify: func(text string) bool { return len(text) <= 10000 }, message: "invalid Text: must be less than 10000 characters long"},
 	},
 }

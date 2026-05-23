@@ -1,6 +1,10 @@
 package validation
 
-import "regexp"
+import (
+	"regexp"
+
+	"paste-bin-go/src/shared/domain/notification"
+)
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
@@ -8,17 +12,16 @@ type UserIdValidation struct {
 	steps []Step
 }
 
-func (v UserIdValidation) Validate(userId string) bool {
+func (v UserIdValidation) Validate(userId string, n *notification.Notification) {
 	for _, step := range v.steps {
-		if !step.Verify(userId) {
-			return false
+		if !step.verify(userId) {
+			n.AddError(step.message)
 		}
 	}
-	return true
 }
 
 var UserId = UserIdValidation{
 	steps: []Step{
-		{verify: func(userId string) bool { return uuidRegex.MatchString(userId) }},
+		{verify: func(userId string) bool { return uuidRegex.MatchString(userId) }, message: "invalid userId: must be a valid UUID"},
 	},
 }

@@ -1,33 +1,33 @@
 package validation
 
-import "regexp"
+import (
+	"regexp"
+
+	"paste-bin-go/src/shared/domain/notification"
+)
 
 var base62Regex = regexp.MustCompile(`^[0-9A-Za-z]+$`)
 
 type Step struct {
-	verify func(id string) bool
-}
-
-func (s Step) Verify(id string) bool {
-	return s.verify(id)
+	verify  func(value string) bool
+	message string
 }
 
 type IdValidation struct {
 	steps []Step
 }
 
-func (v IdValidation) Validate(id string) bool {
+func (v IdValidation) Validate(id string, n *notification.Notification) {
 	for _, step := range v.steps {
-		if !step.Verify(id) {
-			return false
+		if !step.verify(id) {
+			n.AddError(step.message)
 		}
 	}
-	return true
 }
 
 var Id = IdValidation{
 	steps: []Step{
-		{verify: func(id string) bool { return base62Regex.MatchString(id) }},
-		{verify: func(id string) bool { return len(id) == 8 }},
+		{verify: func(id string) bool { return base62Regex.MatchString(id) }, message: "invalid id: must be base62 characters"},
+		{verify: func(id string) bool { return len(id) == 8 }, message: "invalid id: must be 8 characters long"},
 	},
 }

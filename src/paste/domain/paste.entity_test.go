@@ -140,3 +140,62 @@ func TestNewPaste_WhenTitleIsNotPassed_ThenShouldDefaultToUntitled(t *testing.T)
 		t.Errorf("expected Title %q, got %v", "UNTITLED", paste.Title)
 	}
 }
+
+func TestNewPaste_WhenTitleIsEmpty_ThenShouldReturnError(t *testing.T) {
+	title := ""
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "text", NEVER, PUBLIC, nil, nil, nil)
+
+	if err == nil {
+		t.Error("expected error for empty title, got nil")
+	}
+}
+
+func TestNewPaste_WhenTitleExceeds100Characters_ThenShouldReturnError(t *testing.T) {
+	title := string(make([]byte, 101))
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "text", NEVER, PUBLIC, nil, nil, nil)
+
+	if err == nil {
+		t.Error("expected error for title exceeding 100 characters, got nil")
+	}
+}
+
+func TestNewPaste_WhenTitleIsExactly100Characters_ThenShouldReturnNewPaste(t *testing.T) {
+	title := string(make([]byte, 100))
+	for i := range title {
+		title = title[:i] + "a" + title[i+1:]
+	}
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "text", NEVER, PUBLIC, nil, nil, nil)
+
+	if err != nil {
+		t.Fatalf("unexpected error for title of exactly 100 characters: %v", err)
+	}
+}
+
+func TestNewPaste_WhenTextIsEmpty_ThenShouldReturnError(t *testing.T) {
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "", NEVER, PUBLIC, nil, nil, nil)
+
+	if err == nil {
+		t.Error("expected error for empty text, got nil")
+	}
+}
+
+func TestNewPaste_WhenTextExceeds10000Characters_ThenShouldReturnError(t *testing.T) {
+	text := string(make([]byte, 10001))
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, text, NEVER, PUBLIC, nil, nil, nil)
+
+	if err == nil {
+		t.Error("expected error for text exceeding 10000 characters, got nil")
+	}
+}
+
+func TestNewPaste_WhenTextIsExactly10000Characters_ThenShouldReturnNewPaste(t *testing.T) {
+	text := string(make([]byte, 10000))
+	for i := range text {
+		text = text[:i] + "a" + text[i+1:]
+	}
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, text, NEVER, PUBLIC, nil, nil, nil)
+
+	if err != nil {
+		t.Fatalf("unexpected error for text of exactly 10000 characters: %v", err)
+	}
+}

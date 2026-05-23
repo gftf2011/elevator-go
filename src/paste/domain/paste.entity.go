@@ -63,6 +63,12 @@ func (p *Paste) validate() error {
 	if !validation.UserId.Validate(p.UserId) {
 		return errors.New("invalid userId: must be a valid UUID")
 	}
+	if !validation.Title.Validate(*p.Title) {
+		return errors.New("invalid Title: must not be empty AND must be less than 100 character long")
+	}
+	if !validation.Text.Validate(p.Text) {
+		return errors.New("invalid Text: must not be empty AND must be less than 10000 characters long")
+	}
 	return nil
 }
 

@@ -173,6 +173,124 @@ func TestNewPaste_WhenTitleIsExactly100Characters_ThenShouldReturnNewPaste(t *te
 	}
 }
 
+func TestExistingPaste_WhenCreatedWithFullParameters_ThenShouldReturnPasteWithGivenValues(t *testing.T) {
+	id := "aB3x9Z1q"
+	userId := "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+	title := "My Paste"
+	bucketPath := "pastes/aB3x9Z1q.txt"
+	folder := "my-folder"
+	hashedPassword := "already-hashed"
+	salt := "some-salt"
+	tags := []string{"go", "test"}
+	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+
+	paste, err := Paste{}.Existing(id, userId, &title, bucketPath, pasteEnums.ONE_DAY, PUBLIC, &folder, &hashedPassword, &salt, &tags, createdAt)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if paste.ID != id {
+		t.Errorf("expected ID %q, got %q", id, paste.ID)
+	}
+	if paste.UserId != userId {
+		t.Errorf("expected UserId %q, got %q", userId, paste.UserId)
+	}
+	if paste.Title == nil || *paste.Title != title {
+		t.Errorf("expected Title %q, got %v", title, paste.Title)
+	}
+	if paste.BucketPath != bucketPath {
+		t.Errorf("expected BucketPath %q, got %q", bucketPath, paste.BucketPath)
+	}
+	if !paste.CreatedAt.Equal(createdAt) {
+		t.Errorf("expected CreatedAt %v, got %v", createdAt, paste.CreatedAt)
+	}
+	if paste.ExpirationType != pasteEnums.ONE_DAY {
+		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.ONE_DAY, paste.ExpirationType)
+	}
+	if paste.Exposure != PUBLIC {
+		t.Errorf("expected Exposure %v, got %v", PUBLIC, paste.Exposure)
+	}
+	if paste.Folder == nil || *paste.Folder != folder {
+		t.Errorf("expected Folder %q, got %v", folder, paste.Folder)
+	}
+	if paste.Password == nil || *paste.Password != hashedPassword {
+		t.Errorf("expected Password %q, got %v", hashedPassword, paste.Password)
+	}
+	if paste.Salt == nil || *paste.Salt != salt {
+		t.Errorf("expected Salt %q, got %v", salt, paste.Salt)
+	}
+	if paste.Tags == nil || len(*paste.Tags) != 2 {
+		t.Errorf("expected 2 tags, got %v", paste.Tags)
+	}
+}
+
+func TestExistingPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnPaste(t *testing.T) {
+	title := "My Paste"
+	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+
+	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if paste.Folder != nil {
+		t.Errorf("expected Folder nil, got %v", paste.Folder)
+	}
+	if paste.Password != nil {
+		t.Errorf("expected Password nil, got %v", paste.Password)
+	}
+	if paste.Salt != nil {
+		t.Errorf("expected Salt nil, got %v", paste.Salt)
+	}
+	if paste.Tags != nil {
+		t.Errorf("expected Tags nil, got %v", paste.Tags)
+	}
+}
+
+func TestExistingPaste_WhenCreated_ThenShouldNotPushEvents(t *testing.T) {
+	title := "My Paste"
+	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+
+	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if events := paste.PullEvents(); len(events) != 0 {
+		t.Errorf("expected no events, got %d", len(events))
+	}
+}
+
+func TestExistingPaste_WhenPasswordIsProvided_ThenShouldStoreItAsIs(t *testing.T) {
+	title := "My Paste"
+	hashedPassword := "already-hashed-value"
+	salt := "some-salt"
+	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+
+	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, &hashedPassword, &salt, nil, createdAt)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if paste.Password == nil || *paste.Password != hashedPassword {
+		t.Errorf("expected Password stored as-is %q, got %v", hashedPassword, paste.Password)
+	}
+	if paste.Salt == nil || *paste.Salt != salt {
+		t.Errorf("expected Salt stored as-is %q, got %v", salt, paste.Salt)
+	}
+}
+
+func TestExistingPaste_WhenTitleIsEmpty_ThenShouldReturnError(t *testing.T) {
+	title := ""
+	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+
+	_, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+
+	if err == nil {
+		t.Error("expected error for empty title, got nil")
+	}
+}
+
 func TestIsExpired_WhenExpirationTypeIsNever_ThenShouldReturnFalse(t *testing.T) {
 	paste := &Paste{
 		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),

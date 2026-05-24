@@ -50,6 +50,10 @@ func (m *mockPasteRepository) Save(paste *pasteDomain.Paste) error {
 	return m.err
 }
 
+func (m *mockPasteRepository) FindById(id string) (*pasteDomain.Paste, error) {
+	return nil, nil
+}
+
 func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},

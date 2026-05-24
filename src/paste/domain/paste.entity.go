@@ -109,6 +109,40 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 	return paste, nil
 }
 
+func (Paste) Existing(
+	id string,
+	userId string,
+	title *string,
+	bucketPath string,
+	expirationType pasteEnums.EXPIRATION_TYPE,
+	exposure EXPOSURE,
+	folder *string,
+	hashedPassword *string,
+	salt *string,
+	tags *[]string,
+	createdAt time.Time,
+) (*Paste, error) {
+	paste := &Paste{
+		ID:             id,
+		UserId:         userId,
+		Title:          title,
+		BucketPath:     bucketPath,
+		CreatedAt:      createdAt,
+		ExpirationType: expirationType,
+		Exposure:       exposure,
+		Folder:         folder,
+		Password:       hashedPassword,
+		Salt:           salt,
+		Tags:           tags,
+	}
+
+	if err := paste.validate(); err != nil {
+		return nil, err
+	}
+
+	return paste, nil
+}
+
 func (p *Paste) PullEvents() []sharedEvents.Event {
 	evts := p.events
 	p.events = nil

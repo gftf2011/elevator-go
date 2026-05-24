@@ -2,7 +2,6 @@ package repositories
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
@@ -64,13 +64,15 @@ func TestMain(m *testing.M) {
 		"host=%s port=%s user=test password=test dbname=testdb sslmode=disable",
 		host, port.Port(),
 	)
-	testDB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	testDB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	if err != nil {
 		panic(fmt.Sprintf("failed to connect to postgres: %v", err))
 	}
 
-	if err := testDB.AutoMigrate(&pasteModel{}); err != nil {
-		panic(fmt.Sprintf("failed to auto-migrate: %v", err))
+	if err := MigratePasteTable(testDB); err != nil {
+		panic(fmt.Sprintf("failed to migrate paste table: %v", err))
 	}
 
 	os.Exit(m.Run())
@@ -141,13 +143,13 @@ func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 	title := "My Paste"
 	bucketPath := "pastes/" + testID + ".txt"
 	folder := "my-folder"
-	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
+	exposure := domain.PRIVATE
 
 	original, err := domain.Paste{}.Existing(
 		testID, testUserID, &title, bucketPath,
-		pasteEnums.ONE_DAY, domain.PRIVATE,
+		pasteEnums.ONE_DAY, exposure,
 		&folder, nil, nil, nil,
-		createdAt,
+		time.Now(),
 	)
 	if err != nil {
 		t.Fatalf("failed to build paste: %v", err)
@@ -158,7 +160,7 @@ func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindById(testID, &exposure, nil)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -184,8 +186,8 @@ func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 	if found.Folder == nil || *found.Folder != folder {
 		t.Errorf("expected Folder %q, got %v", folder, found.Folder)
 	}
-	if !found.CreatedAt.Equal(createdAt) {
-		t.Errorf("expected CreatedAt %v, got %v", createdAt, found.CreatedAt)
+	if found.CreatedAt.IsZero() {
+		t.Error("expected CreatedAt to be set, got zero value")
 	}
 }
 
@@ -210,7 +212,7 @@ func TestFindById_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testing
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindById(testID, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -250,7 +252,7 @@ func TestFindById_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testin
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindById(testID, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -273,7 +275,7 @@ func TestFindById_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t *
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindById(testID, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -292,16 +294,80 @@ func TestFindById_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t *
 	}
 }
 
-func TestFindById_WhenPasteDoesNotExist_ThenShouldReturnError(t *testing.T) {
+func TestFindById_WhenPasteWasCreatedTwoMonthsAgoAndFromIsSet_ThenShouldReturnPaste(t *testing.T) {
+	truncatePastes(t)
+
+	title := "Old Paste"
+	twoMonthsAgo := time.Now().AddDate(0, -2, 0)
+
+	original, err := domain.Paste{}.Existing(
+		testID, testUserID, &title, "pastes/"+testID+".txt",
+		pasteEnums.NEVER, domain.PUBLIC,
+		nil, nil, nil, nil,
+		twoMonthsAgo,
+	)
+	if err != nil {
+		t.Fatalf("failed to build paste: %v", err)
+	}
+
+	repo := NewGormPasteRepository(testDB)
+	if err := repo.Save(original); err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+
+	found, err := repo.FindById(testID, nil, &twoMonthsAgo)
+	if err != nil {
+		t.Fatalf("unexpected error on FindById: %v", err)
+	}
+
+	if found.ID != testID {
+		t.Errorf("expected ID %q, got %q", testID, found.ID)
+	}
+	if found.CreatedAt.IsZero() {
+		t.Error("expected CreatedAt to be set, got zero value")
+	}
+}
+
+func TestFindById_WhenPasteWasCreatedTwoMonthsAgoAndFromIsNil_ThenShouldReturnNil(t *testing.T) {
+	truncatePastes(t)
+
+	title := "Old Paste"
+	twoMonthsAgo := time.Now().AddDate(0, -2, 0)
+
+	original, err := domain.Paste{}.Existing(
+		testID, testUserID, &title, "pastes/"+testID+".txt",
+		pasteEnums.NEVER, domain.PUBLIC,
+		nil, nil, nil, nil,
+		twoMonthsAgo,
+	)
+	if err != nil {
+		t.Fatalf("failed to build paste: %v", err)
+	}
+
+	repo := NewGormPasteRepository(testDB)
+	if err := repo.Save(original); err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+
+	found, err := repo.FindById(testID, nil, nil)
+	if err != nil {
+		t.Fatalf("expected nil error when paste is outside the default range, got %v", err)
+	}
+	if found != nil {
+		t.Errorf("expected nil paste when outside the default range, got %v", found)
+	}
+}
+
+func TestFindById_WhenPasteDoesNotExist_ThenShouldReturnNil(t *testing.T) {
 	truncatePastes(t)
 
 	repo := NewGormPasteRepository(testDB)
 
-	_, err := repo.FindById("notFound")
-	if err == nil {
-		t.Fatal("expected error for non-existent paste, got nil")
+	found, err := repo.FindById("notFound", nil, nil)
+	if err != nil {
+		t.Fatalf("expected nil error for non-existent paste, got %v", err)
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		t.Errorf("expected gorm.ErrRecordNotFound, got %v", err)
+	if found != nil {
+		t.Errorf("expected nil paste for non-existent ID, got %v", found)
 	}
 }

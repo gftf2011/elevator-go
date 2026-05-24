@@ -92,3 +92,11 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	}
 	return r.db.Create(model).Error
 }
+
+func (r *GormPasteRepository) FindById(id string) (*domain.Paste, error) {
+	var model pasteModel
+	if err := r.db.First(&model, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return toDomain(&model)
+}

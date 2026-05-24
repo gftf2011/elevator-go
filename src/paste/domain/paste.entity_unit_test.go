@@ -3,6 +3,8 @@ package domain
 import (
 	"testing"
 	"time"
+
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
 )
 
 func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *testing.T) {
@@ -36,8 +38,8 @@ func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *test
 	if paste.CreatedAt.Before(before) || paste.CreatedAt.After(after) {
 		t.Errorf("expected CreatedAt between %v and %v, got %v", before, after, paste.CreatedAt)
 	}
-	if paste.ExpirationType != NEVER {
-		t.Errorf("expected ExpirationType %v, got %v", NEVER, paste.ExpirationType)
+	if paste.ExpirationType != pasteEnums.NEVER {
+		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.NEVER, paste.ExpirationType)
 	}
 	if paste.Folder == nil || *paste.Folder != folder {
 		t.Errorf("expected Folder %q, got %v", folder, paste.Folder)
@@ -78,8 +80,8 @@ func TestNewPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnNewPaste(t *t
 	if paste.CreatedAt.IsZero() {
 		t.Error("expected CreatedAt to be set, got zero value")
 	}
-	if paste.ExpirationType != NEVER {
-		t.Errorf("expected ExpirationType %v, got %v", NEVER, paste.ExpirationType)
+	if paste.ExpirationType != pasteEnums.NEVER {
+		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.NEVER, paste.ExpirationType)
 	}
 	if paste.Folder != nil {
 		t.Errorf("expected Folder nil, got %v", paste.Folder)
@@ -174,29 +176,29 @@ func TestNewPaste_WhenTitleIsExactly100Characters_ThenShouldReturnNewPaste(t *te
 func TestIsExpired_WhenExpirationTypeIsNever_ThenShouldReturnFalse(t *testing.T) {
 	paste := &Paste{
 		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),
-		ExpirationType: NEVER,
+		ExpirationType: pasteEnums.NEVER,
 	}
 
 	if paste.IsExpired() {
-		t.Error("expected IsExpired to return false for NEVER expiration type")
+		t.Error("expected IsExpired to return false for pasteEnums.NEVER expiration type")
 	}
 }
 
 func TestIsExpired_WhenExpirationTypeIsBurnAfterRead_ThenShouldReturnFalse(t *testing.T) {
 	paste := &Paste{
 		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),
-		ExpirationType: BURN_AFTER_READ,
+		ExpirationType: pasteEnums.BURN_AFTER_READ,
 	}
 
 	if paste.IsExpired() {
-		t.Error("expected IsExpired to return false for BURN_AFTER_READ expiration type")
+		t.Error("expected IsExpired to return false for pasteEnums.BURN_AFTER_READ expiration type")
 	}
 }
 
 func TestIsExpired_WhenPasteIsNotYetExpired_ThenShouldReturnFalse(t *testing.T) {
 	paste := &Paste{
 		CreatedAt:      time.Now().Add(-5 * time.Minute),
-		ExpirationType: TEN_MINUTES,
+		ExpirationType: pasteEnums.TEN_MINUTES,
 	}
 
 	if paste.IsExpired() {
@@ -207,18 +209,18 @@ func TestIsExpired_WhenPasteIsNotYetExpired_ThenShouldReturnFalse(t *testing.T) 
 func TestIsExpired_WhenPasteHasExpired_ThenShouldReturnTrue(t *testing.T) {
 	cases := []struct {
 		name           string
-		expirationType EXPIRATION_TYPE
+		expirationType pasteEnums.EXPIRATION_TYPE
 		createdAt      time.Time
 	}{
-		{"TEN_MINUTES", TEN_MINUTES, time.Now().Add(-(10*time.Minute + time.Second))},
-		{"ONE_HOUR", ONE_HOUR, time.Now().Add(-(time.Hour + time.Second))},
-		{"ONE_DAY", ONE_DAY, time.Now().Add(-(24*time.Hour + time.Second))},
-		{"ONE_WEEK", ONE_WEEK, time.Now().Add(-(7*24*time.Hour + time.Second))},
-		{"TWO_WEEKS", TWO_WEEKS, time.Now().Add(-(14*24*time.Hour + time.Second))},
-		{"ONE_MONTH", ONE_MONTH, time.Now().Add(-(30*24*time.Hour + time.Second))},
-		{"TWO_MONTHS", TWO_MONTHS, time.Now().Add(-(60*24*time.Hour + time.Second))},
-		{"SIX_MONTHS", SIX_MONTHS, time.Now().Add(-(180*24*time.Hour + time.Second))},
-		{"ONE_YEAR", ONE_YEAR, time.Now().Add(-(365*24*time.Hour + time.Second))},
+		{"pasteEnums.TEN_MINUTES", pasteEnums.TEN_MINUTES, time.Now().Add(-(10*time.Minute + time.Second))},
+		{"pasteEnums.ONE_HOUR", pasteEnums.ONE_HOUR, time.Now().Add(-(time.Hour + time.Second))},
+		{"pasteEnums.ONE_DAY", pasteEnums.ONE_DAY, time.Now().Add(-(24*time.Hour + time.Second))},
+		{"pasteEnums.ONE_WEEK", pasteEnums.ONE_WEEK, time.Now().Add(-(7*24*time.Hour + time.Second))},
+		{"pasteEnums.TWO_WEEKS", pasteEnums.TWO_WEEKS, time.Now().Add(-(14*24*time.Hour + time.Second))},
+		{"pasteEnums.ONE_MONTH", pasteEnums.ONE_MONTH, time.Now().Add(-(30*24*time.Hour + time.Second))},
+		{"pasteEnums.TWO_MONTHS", pasteEnums.TWO_MONTHS, time.Now().Add(-(60*24*time.Hour + time.Second))},
+		{"pasteEnums.SIX_MONTHS", pasteEnums.SIX_MONTHS, time.Now().Add(-(180*24*time.Hour + time.Second))},
+		{"pasteEnums.ONE_YEAR", pasteEnums.ONE_YEAR, time.Now().Add(-(365*24*time.Hour + time.Second))},
 	}
 
 	for _, tc := range cases {

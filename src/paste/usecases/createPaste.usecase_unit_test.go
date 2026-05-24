@@ -6,6 +6,7 @@ import (
 	"time"
 
 	pasteDomain "paste-bin-go/src/paste/domain"
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	userDomain "paste-bin-go/src/user/domain"
 )
 
@@ -54,7 +55,7 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	_, err := uc.Execute(CreatePasteInput{
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
 
@@ -82,7 +83,7 @@ func TestCreatePaste_WhenStorageUploadFails_ThenShouldReturnError(t *testing.T) 
 	_, err := uc.Execute(CreatePasteInput{
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
 
@@ -112,7 +113,7 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &emptyTitle,
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
 
@@ -137,7 +138,7 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 	_, err := uc.Execute(CreatePasteInput{
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
 
@@ -173,7 +174,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &title,
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 		Folder:         &folder,
 		Password:       &password,
@@ -197,8 +198,8 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if output.Paste.BucketPath != storageGateway.bucketPath {
 		t.Errorf("expected BucketPath %q, got %q", storageGateway.bucketPath, output.Paste.BucketPath)
 	}
-	if output.Paste.ExpirationType != pasteDomain.NEVER {
-		t.Errorf("expected ExpirationType %v, got %v", pasteDomain.NEVER, output.Paste.ExpirationType)
+	if output.Paste.ExpirationType != pasteEnums.NEVER {
+		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.NEVER, output.Paste.ExpirationType)
 	}
 	if output.Paste.Exposure != pasteDomain.PUBLIC {
 		t.Errorf("expected Exposure %v, got %v", pasteDomain.PUBLIC, output.Paste.Exposure)
@@ -233,7 +234,7 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 	output, err := uc.Execute(CreatePasteInput{
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Text:           "Hello, World!",
-		ExpirationType: pasteDomain.NEVER,
+		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
 

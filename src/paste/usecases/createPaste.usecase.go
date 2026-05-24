@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"paste-bin-go/src/paste/domain"
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
@@ -13,7 +14,7 @@ type CreatePasteInput struct {
 	UserID         string
 	Title          *string
 	Text           string
-	ExpirationType domain.EXPIRATION_TYPE
+	ExpirationType pasteEnums.EXPIRATION_TYPE
 	Exposure       domain.EXPOSURE
 	Folder         *string
 	Password       *string

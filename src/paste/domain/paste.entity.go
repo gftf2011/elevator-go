@@ -8,24 +8,11 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteEvents "paste-bin-go/src/paste/domain/events"
 	"paste-bin-go/src/paste/domain/validation"
+	sharedEvents "paste-bin-go/src/shared/domain/events"
 	"paste-bin-go/src/shared/domain/notification"
-)
-
-type EXPIRATION_TYPE int
-
-const (
-	NEVER           EXPIRATION_TYPE = iota
-	BURN_AFTER_READ EXPIRATION_TYPE = iota
-	TEN_MINUTES     EXPIRATION_TYPE = iota
-	ONE_HOUR        EXPIRATION_TYPE = iota
-	ONE_DAY         EXPIRATION_TYPE = iota
-	ONE_WEEK        EXPIRATION_TYPE = iota
-	TWO_WEEKS       EXPIRATION_TYPE = iota
-	ONE_MONTH       EXPIRATION_TYPE = iota
-	TWO_MONTHS      EXPIRATION_TYPE = iota
-	SIX_MONTHS      EXPIRATION_TYPE = iota
-	ONE_YEAR        EXPIRATION_TYPE = iota
 )
 
 type EXPOSURE int
@@ -69,14 +56,14 @@ func (p *Paste) validate() error {
 	return nil
 }
 
-func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType *EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
+func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType *pasteEnums.EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
 	createdAt := time.Now()
 	if title == nil {
 		defaultTitle := "UNTITLED"
 		title = &defaultTitle
 	}
 	if expirationType == nil {
-		defaultExpiration := NEVER
+		defaultExpiration := pasteEnums.NEVER
 		expirationType = &defaultExpiration
 	}
 
@@ -117,33 +104,41 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 		return nil, err
 	}
 
+	paste.events = append(paste.events, pasteEvents.NewPasteCreatedEvent(paste.ID, paste.ExpirationType, paste.CreatedAt))
+
 	return paste, nil
 }
 
+func (p *Paste) PullEvents() []sharedEvents.Event {
+	evts := p.events
+	p.events = nil
+	return evts
+}
+
 func (p *Paste) IsBurnAfterRead() bool {
-	return p.ExpirationType == BURN_AFTER_READ
+	return p.ExpirationType == pasteEnums.BURN_AFTER_READ
 }
 
 func (p *Paste) IsExpired() bool {
 	var duration time.Duration
 	switch p.ExpirationType {
-	case TEN_MINUTES:
+	case pasteEnums.TEN_MINUTES:
 		duration = 10 * time.Minute
-	case ONE_HOUR:
+	case pasteEnums.ONE_HOUR:
 		duration = time.Hour
-	case ONE_DAY:
+	case pasteEnums.ONE_DAY:
 		duration = 24 * time.Hour
-	case ONE_WEEK:
+	case pasteEnums.ONE_WEEK:
 		duration = 7 * 24 * time.Hour
-	case TWO_WEEKS:
+	case pasteEnums.TWO_WEEKS:
 		duration = 14 * 24 * time.Hour
-	case ONE_MONTH:
+	case pasteEnums.ONE_MONTH:
 		duration = 30 * 24 * time.Hour
-	case TWO_MONTHS:
+	case pasteEnums.TWO_MONTHS:
 		duration = 60 * 24 * time.Hour
-	case SIX_MONTHS:
+	case pasteEnums.SIX_MONTHS:
 		duration = 180 * 24 * time.Hour
-	case ONE_YEAR:
+	case pasteEnums.ONE_YEAR:
 		duration = 365 * 24 * time.Hour
 	default:
 		return false
@@ -167,12 +162,13 @@ type Paste struct {
 	ID 				string
 	UserId	 		string
 	Title	 		*string
-	BucketPath 			string
+	BucketPath 		string
 	CreatedAt 		time.Time
-	ExpirationType	EXPIRATION_TYPE
+	ExpirationType	pasteEnums.EXPIRATION_TYPE
 	Exposure		EXPOSURE
 	Folder			*string
 	Password		*string
 	Salt			*string
 	Tags			*[]string
+	events			[]sharedEvents.Event
 }

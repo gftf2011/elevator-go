@@ -1,0 +1,17 @@
+package enums
+
+type EXPIRATION_TYPE int
+
+const (
+	NEVER           EXPIRATION_TYPE = iota
+	BURN_AFTER_READ EXPIRATION_TYPE = iota
+	TEN_MINUTES     EXPIRATION_TYPE = iota
+	ONE_HOUR        EXPIRATION_TYPE = iota
+	ONE_DAY         EXPIRATION_TYPE = iota
+	ONE_WEEK        EXPIRATION_TYPE = iota
+	TWO_WEEKS       EXPIRATION_TYPE = iota
+	ONE_MONTH       EXPIRATION_TYPE = iota
+	TWO_MONTHS      EXPIRATION_TYPE = iota
+	SIX_MONTHS      EXPIRATION_TYPE = iota
+	ONE_YEAR        EXPIRATION_TYPE = iota
+)

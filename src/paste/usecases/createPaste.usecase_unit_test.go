@@ -50,7 +50,7 @@ func (m *mockPasteRepository) Save(paste *pasteDomain.Paste) error {
 	return m.err
 }
 
-func (m *mockPasteRepository) FindById(id string, exposure *pasteDomain.EXPOSURE, from *time.Time) (*pasteDomain.Paste, error) {
+func (m *mockPasteRepository) FindById(id string) (*pasteDomain.Paste, error) {
 	return nil, nil
 }
 

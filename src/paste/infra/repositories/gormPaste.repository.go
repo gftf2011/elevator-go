@@ -17,9 +17,9 @@ type pasteModel struct {
 	UserID         string    `gorm:"column:user_id"`
 	Title          *string   `gorm:"column:title"`
 	BucketPath     string    `gorm:"column:bucket_path"`
-	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime:false;primaryKey"`
+	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime:false"`
 	ExpirationType int       `gorm:"column:expiration_type"`
-	Exposure       int       `gorm:"column:exposure;primaryKey"`
+	Exposure       int       `gorm:"column:exposure"`
 	Folder         *string   `gorm:"column:folder"`
 	Password       *string   `gorm:"column:password"`
 	Salt           *string   `gorm:"column:salt"`
@@ -28,67 +28,10 @@ type pasteModel struct {
 
 func (pasteModel) TableName() string { return "pastes" }
 
-var exposurePartitions = []struct {
-	name  string
-	value int
-}{
-	{"public", 0},
-	{"private", 1},
-	{"unlisted", 2},
-}
-
-func beginningOfMonth(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
-}
-
-func partitionExists(db *gorm.DB, name string) (bool, error) {
-	var exists bool
-	err := db.Raw(
-		`SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = ?)`,
-		name,
-	).Scan(&exists).Error
-	return exists, err
-}
-
-func createMonthPartition(db *gorm.DB, exposureName string, month time.Time) error {
-	partName := fmt.Sprintf("pastes_%s_p%02d%d", exposureName, month.Month(), month.Year())
-
-	exists, err := partitionExists(db, partName)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return nil
-	}
-
-	next := month.AddDate(0, 1, 0)
-	return db.Exec(fmt.Sprintf(`
-		CREATE TABLE %s
-			PARTITION OF pastes_%s
-			FOR VALUES FROM ('%s') TO ('%s');
-	`, partName, exposureName, month.Format("2006-01-02"), next.Format("2006-01-02"))).Error
-}
-
-func EnsureMonthPartitions(db *gorm.DB) error {
-	now := time.Now()
-	months := []time.Time{
-		beginningOfMonth(now),
-		beginningOfMonth(now.AddDate(0, 1, 0)),
-	}
-
-	for _, e := range exposurePartitions {
-		for _, m := range months {
-			if err := createMonthPartition(db, e.name, m); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
-}
+const hashPartitions = 62
 
 func MigratePasteTable(db *gorm.DB) error {
-	err := db.Exec(`
+	if err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS pastes (
 			id              VARCHAR      NOT NULL,
 			user_id         VARCHAR      NOT NULL,
@@ -101,35 +44,18 @@ func MigratePasteTable(db *gorm.DB) error {
 			password        VARCHAR,
 			salt            VARCHAR,
 			tags            TEXT,
-			PRIMARY KEY (id, exposure, created_at)
-		) PARTITION BY LIST (exposure);
-	`).Error
-	if err != nil {
+			PRIMARY KEY (id)
+		) PARTITION BY HASH (id);
+	`).Error; err != nil {
 		return err
 	}
 
-	start := beginningOfMonth(time.Now().AddDate(-1, 0, 0))
-	end := beginningOfMonth(time.Now().AddDate(1, 0, 0))
-
-	for _, e := range exposurePartitions {
+	for i := range hashPartitions {
 		if err := db.Exec(fmt.Sprintf(`
-			CREATE TABLE IF NOT EXISTS pastes_%s
-				PARTITION OF pastes FOR VALUES IN (%d)
-				PARTITION BY RANGE (created_at);
-		`, e.name, e.value)).Error; err != nil {
-			return err
-		}
-
-		for m := start; !m.After(end); m = m.AddDate(0, 1, 0) {
-			if err := createMonthPartition(db, e.name, m); err != nil {
-				return err
-			}
-		}
-
-		if err := db.Exec(fmt.Sprintf(`
-			CREATE TABLE IF NOT EXISTS pastes_%s_default
-				PARTITION OF pastes_%s DEFAULT;
-		`, e.name, e.name)).Error; err != nil {
+			CREATE TABLE IF NOT EXISTS pastes_p%d
+				PARTITION OF pastes
+				FOR VALUES WITH (modulus %d, remainder %d);
+		`, i, hashPartitions, i)).Error; err != nil {
 			return err
 		}
 	}
@@ -204,23 +130,9 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	return r.db.Create(model).Error
 }
 
-func (r *GormPasteRepository) FindById(id string, exposure *domain.EXPOSURE, from *time.Time) (*domain.Paste, error) {
-	exposureVal := domain.PUBLIC
-	if exposure != nil {
-		exposureVal = *exposure
-	}
-
-	now := time.Now()
-	start := beginningOfMonth(now.AddDate(0, -1, 0))
-	if from != nil {
-		start = *from
-	}
-
+func (r *GormPasteRepository) FindById(id string) (*domain.Paste, error) {
 	var model pasteModel
-	err := r.db.Where(
-		"id = ? AND exposure = ? AND created_at >= ? AND created_at <= ?",
-		id, int(exposureVal), start, now,
-	).First(&model).Error
+	err := r.db.Where("id = ?", id).First(&model).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

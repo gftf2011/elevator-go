@@ -7,6 +7,10 @@ import (
 	"os"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -22,7 +26,7 @@ func TestMain(m *testing.M) {
 
 	ctx := context.Background()
 
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+	redisContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:        "redis:7-alpine",
 			ExposedPorts: []string{"6379/tcp"},
@@ -33,24 +37,66 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(fmt.Sprintf("failed to start redis container: %v", err))
 	}
-	defer container.Terminate(ctx)
+	defer redisContainer.Terminate(ctx)
 
-	host, err := container.Host(ctx)
+	redisHost, err := redisContainer.Host(ctx)
 	if err != nil {
-		panic(fmt.Sprintf("failed to get container host: %v", err))
+		panic(fmt.Sprintf("failed to get redis container host: %v", err))
 	}
-	port, err := container.MappedPort(ctx, "6379")
+	redisPort, err := redisContainer.MappedPort(ctx, "6379")
 	if err != nil {
-		panic(fmt.Sprintf("failed to get container port: %v", err))
+		panic(fmt.Sprintf("failed to get redis container port: %v", err))
 	}
 
 	testRedisClient = redis.NewClient(&redis.Options{
-		Addr: fmt.Sprintf("%s:%s", host, port.Port()),
+		Addr: fmt.Sprintf("%s:%s", redisHost, redisPort.Port()),
 	})
 	defer testRedisClient.Close()
 
 	// Initialise the singleton pool with the test Redis client.
 	NewRedisPasteGateway(testRedisClient)
+
+	localstackContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "localstack/localstack:3",
+			ExposedPorts: []string{"4566/tcp"},
+			Env:          map[string]string{"SERVICES": "s3"},
+			WaitingFor:   wait.ForListeningPort("4566/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start localstack container: %v", err))
+	}
+	defer localstackContainer.Terminate(ctx)
+
+	localstackHost, err := localstackContainer.Host(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("failed to get localstack host: %v", err))
+	}
+	localstackPort, err := localstackContainer.MappedPort(ctx, "4566")
+	if err != nil {
+		panic(fmt.Sprintf("failed to get localstack port: %v", err))
+	}
+
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion("us-east-1"),
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
+		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", localstackHost, localstackPort.Port())),
+	)
+	if err != nil {
+		panic(fmt.Sprintf("failed to load aws config: %v", err))
+	}
+
+	testS3Client = s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+	})
+
+	if _, err := testS3Client.CreateBucket(ctx, &s3.CreateBucketInput{
+		Bucket: aws.String(testBucketName),
+	}); err != nil {
+		panic(fmt.Sprintf("failed to create test bucket: %v", err))
+	}
 
 	os.Exit(m.Run())
 }

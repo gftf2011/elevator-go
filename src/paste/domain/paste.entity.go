@@ -69,11 +69,15 @@ func (p *Paste) validate() error {
 	return nil
 }
 
-func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
+func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType *EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
 	createdAt := time.Now()
 	if title == nil {
 		defaultTitle := "UNTITLED"
 		title = &defaultTitle
+	}
+	if expirationType == nil {
+		defaultExpiration := NEVER
+		expirationType = &defaultExpiration
 	}
 
 	var hashedPassword *string
@@ -101,7 +105,7 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 		Title:          title,
 		BucketPath:     bucketPath,
 		CreatedAt:      createdAt,
-		ExpirationType: expirationType,
+		ExpirationType: *expirationType,
 		Exposure:       exposure,
 		Folder:         folder,
 		Password:       hashedPassword,

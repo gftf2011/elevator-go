@@ -15,7 +15,7 @@ func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *test
 	tags := []string{"go", "test"}
 
 	before := time.Now()
-	paste, err := Paste{}.New(id, userId, &title, bucketPath, NEVER, PUBLIC, &folder, &password, &tags)
+	paste, err := Paste{}.New(id, userId, &title, bucketPath, nil, PUBLIC, &folder, &password, &tags)
 	after := time.Now()
 
 	if err != nil {
@@ -58,7 +58,7 @@ func TestNewPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnNewPaste(t *t
 	userId := "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 	bucketPath := "pastes/aB3x9Z1q.txt"
 
-	paste, err := Paste{}.New(id, userId, nil, bucketPath, NEVER, PUBLIC, nil, nil, nil)
+	paste, err := Paste{}.New(id, userId, nil, bucketPath, nil, PUBLIC, nil, nil, nil)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -97,7 +97,7 @@ func TestNewPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnNewPaste(t *t
 
 func TestVerifyPassword_WhenPasswordIsCorrect_ThenShouldReturnTrue(t *testing.T) {
 	password := "secret"
-	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, &password, nil)
+	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, &password, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestVerifyPassword_WhenPasswordIsCorrect_ThenShouldReturnTrue(t *testing.T)
 
 func TestVerifyPassword_WhenPasswordIsWrong_ThenShouldReturnFalse(t *testing.T) {
 	password := "secret"
-	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, &password, nil)
+	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, &password, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestVerifyPassword_WhenPasswordIsWrong_ThenShouldReturnFalse(t *testing.T) 
 }
 
 func TestVerifyPassword_WhenNoPasswordIsSet_ThenShouldReturnFalse(t *testing.T) {
-	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, nil, nil)
+	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestVerifyPassword_WhenNoPasswordIsSet_ThenShouldReturnFalse(t *testing.T) 
 }
 
 func TestNewPaste_WhenTitleIsNotPassed_ThenShouldDefaultToUntitled(t *testing.T) {
-	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, nil, nil)
+	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, nil, nil)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -143,7 +143,7 @@ func TestNewPaste_WhenTitleIsNotPassed_ThenShouldDefaultToUntitled(t *testing.T)
 
 func TestNewPaste_WhenTitleIsEmpty_ThenShouldReturnError(t *testing.T) {
 	title := ""
-	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, nil, nil)
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, nil, nil)
 
 	if err == nil {
 		t.Error("expected error for empty title, got nil")
@@ -152,7 +152,7 @@ func TestNewPaste_WhenTitleIsEmpty_ThenShouldReturnError(t *testing.T) {
 
 func TestNewPaste_WhenTitleExceeds100Characters_ThenShouldReturnError(t *testing.T) {
 	title := string(make([]byte, 101))
-	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, nil, nil)
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, nil, nil)
 
 	if err == nil {
 		t.Error("expected error for title exceeding 100 characters, got nil")
@@ -164,7 +164,7 @@ func TestNewPaste_WhenTitleIsExactly100Characters_ThenShouldReturnNewPaste(t *te
 	for i := range title {
 		title = title[:i] + "a" + title[i+1:]
 	}
-	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", NEVER, PUBLIC, nil, nil, nil)
+	_, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, nil, nil)
 
 	if err != nil {
 		t.Fatalf("unexpected error for title of exactly 100 characters: %v", err)

@@ -62,7 +62,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		input.UserID,
 		input.Title,
 		bucketPath,
-		input.ExpirationType,
+		&input.ExpirationType,
 		input.Exposure,
 		input.Folder,
 		input.Password,

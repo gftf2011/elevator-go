@@ -7,6 +7,7 @@ import (
 
 	pasteDomain "paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	sharedEvents "paste-bin-go/src/shared/domain/events"
 	userDomain "paste-bin-go/src/user/domain"
 )
 
@@ -36,6 +37,11 @@ func (m *mockPasteStorageGateway) Upload(id string, text string) (string, error)
 	return m.bucketPath, m.err
 }
 
+type mockMediator struct{}
+
+func (m *mockMediator) Subscribe(_ string, _ sharedEvents.EventHandler) {}
+func (m *mockMediator) Publish(_ sharedEvents.Event)                    {}
+
 type mockPasteRepository struct {
 	err error
 }
@@ -50,6 +56,7 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 		&mockUserRepository{err: errors.New("not found")},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
+		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -78,6 +85,7 @@ func TestCreatePaste_WhenStorageUploadFails_ThenShouldReturnError(t *testing.T) 
 		}},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{err: errors.New("storage error")},
+		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -106,6 +114,7 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 		}},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
+		&mockMediator{},
 	)
 
 	emptyTitle := ""
@@ -133,6 +142,7 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 		}},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
+		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -168,6 +178,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 		}},
 		idGateway,
 		storageGateway,
+		&mockMediator{},
 	)
 
 	input := CreatePasteInput{
@@ -229,6 +240,7 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 		}},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
+		&mockMediator{},
 	)
 
 	output, err := uc.Execute(CreatePasteInput{

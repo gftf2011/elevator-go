@@ -7,6 +7,7 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
+	sharedEvents "paste-bin-go/src/shared/domain/events"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
@@ -30,6 +31,7 @@ type CreatePasteUseCase struct {
 	userRepository  userRepositories.UserRepository
 	pasteGateway    pasteGateways.PasteGateway
 	storageGateway  pasteGateways.PasteStorageGateway
+	mediator        sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
@@ -37,12 +39,14 @@ func NewCreatePasteUseCase(
 	userRepository userRepositories.UserRepository,
 	pasteGateway pasteGateways.PasteGateway,
 	storageGateway pasteGateways.PasteStorageGateway,
+	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
 		pasteRepository: pasteRepository,
 		userRepository:  userRepository,
 		pasteGateway:    pasteGateway,
 		storageGateway:  storageGateway,
+		mediator:        mediator,
 	}
 }
 
@@ -75,6 +79,10 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 
 	if err := uc.pasteRepository.Save(paste); err != nil {
 		return nil, err
+	}
+
+	for _, event := range paste.PullEvents() {
+		uc.mediator.Publish(event)
 	}
 
 	return &CreatePasteOutput{Paste: paste}, nil

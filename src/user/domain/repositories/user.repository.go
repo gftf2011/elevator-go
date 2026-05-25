@@ -3,5 +3,5 @@ package repositories
 import "paste-bin-go/src/user/domain"
 
 type UserRepository interface {
-	FindById(user *domain.User) error
+	FindById(id string) (*domain.User, error)
 }

@@ -13,7 +13,7 @@ func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *test
 	title := "My Paste"
 	bucketPath := "pastes/aB3x9Z1q.txt"
 	folder := "my-folder"
-	password := "secret"
+	password := "Secret@123"
 	tags := []string{"go", "test"}
 
 	before := time.Now()
@@ -98,7 +98,7 @@ func TestNewPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnNewPaste(t *t
 }
 
 func TestVerifyPassword_WhenPasswordIsCorrect_ThenShouldReturnTrue(t *testing.T) {
-	password := "secret"
+	password := "Secret@123"
 	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, &password, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -110,7 +110,7 @@ func TestVerifyPassword_WhenPasswordIsCorrect_ThenShouldReturnTrue(t *testing.T)
 }
 
 func TestVerifyPassword_WhenPasswordIsWrong_ThenShouldReturnFalse(t *testing.T) {
-	password := "secret"
+	password := "Secret@123"
 	paste, err := Paste{}.New("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil, "pastes/aB3x9Z1q.txt", nil, PUBLIC, nil, &password, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

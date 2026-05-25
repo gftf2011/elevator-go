@@ -42,14 +42,14 @@ func hashPassword(password string, salt []byte) (string, error) {
 	return string(bcryptHash), nil
 }
 
-func validate(id, nickname, email, password string, skipPassword bool) error {
+func validate(id, nickname, email string, password *string) error {
 	n := &notification.Notification{}
 
 	userValidation.Id.Validate(id, n)
 	userValidation.Nickname.Validate(nickname, n)
 	userValidation.Email.Validate(email, n)
-	if !skipPassword {
-		userValidation.Password.Validate(password, n)
+	if password != nil {
+		userValidation.Password.Validate(*password, n)
 	}
 
 	if n.HasErrors() {
@@ -61,7 +61,7 @@ func validate(id, nickname, email, password string, skipPassword bool) error {
 func (User) New(nickname, email, password string) (*User, error) {
 	id := uuid.New().String()
 
-	if err := validate(id, nickname, email, password, false); err != nil {
+	if err := validate(id, nickname, email, &password); err != nil {
 		return nil, err
 	}
 
@@ -86,7 +86,7 @@ func (User) New(nickname, email, password string) (*User, error) {
 }
 
 func (User) Existing(id, nickname, email, hashedPassword, salt string, createdAt time.Time) (*User, error) {
-	if err := validate(id, nickname, email, "", true); err != nil {
+	if err := validate(id, nickname, email, nil); err != nil {
 		return nil, err
 	}
 

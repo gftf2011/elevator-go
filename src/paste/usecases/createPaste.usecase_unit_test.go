@@ -167,7 +167,7 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	title := "My Paste"
 	folder := "my-folder"
-	password := "secret"
+	password := "Secret@123"
 	tags := []string{"go", "test"}
 
 	idGateway := &mockPasteGateway{id: "aB3x9Z1q"}

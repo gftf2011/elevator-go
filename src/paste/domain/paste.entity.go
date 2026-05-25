@@ -43,12 +43,15 @@ func hashPassword(password string, salt []byte) (string, error) {
 	return string(bcryptHash), nil
 }
 
-func (p *Paste) validate() error {
+func validate(id, userId, title string, password *string) error {
 	n := &notification.Notification{}
 
-	validation.Id.Validate(p.ID, n)
-	validation.UserId.Validate(p.UserId, n)
-	validation.Title.Validate(*p.Title, n)
+	validation.Id.Validate(id, n)
+	validation.UserId.Validate(userId, n)
+	validation.Title.Validate(title, n)
+	if password != nil {
+		validation.Password.Validate(*password, n)
+	}
 
 	if n.HasErrors() {
 		return n.Error()
@@ -65,6 +68,10 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 	if expirationType == nil {
 		defaultExpiration := pasteEnums.NEVER
 		expirationType = &defaultExpiration
+	}
+
+	if err := validate(id, userId, *title, password); err != nil {
+		return nil, err
 	}
 
 	var hashedPassword *string
@@ -100,10 +107,6 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 		Tags:           tags,
 	}
 
-	if err := paste.validate(); err != nil {
-		return nil, err
-	}
-
 	paste.events = append(paste.events, pasteEvents.NewPasteCreatedEvent(paste.ID, paste.ExpirationType, paste.CreatedAt))
 
 	return paste, nil
@@ -122,7 +125,16 @@ func (Paste) Existing(
 	tags *[]string,
 	createdAt time.Time,
 ) (*Paste, error) {
-	paste := &Paste{
+	titleStr := ""
+	if title != nil {
+		titleStr = *title
+	}
+
+	if err := validate(id, userId, titleStr, nil); err != nil {
+		return nil, err
+	}
+
+	return &Paste{
 		ID:             id,
 		UserId:         userId,
 		Title:          title,
@@ -134,13 +146,7 @@ func (Paste) Existing(
 		Password:       hashedPassword,
 		Salt:           salt,
 		Tags:           tags,
-	}
-
-	if err := paste.validate(); err != nil {
-		return nil, err
-	}
-
-	return paste, nil
+	}, nil
 }
 
 func (p *Paste) PullEvents() []sharedEvents.Event {

@@ -20,23 +20,6 @@ func (m *mockUserRepository) FindById(id string) (*userDomain.User, error) {
 	return m.user, m.err
 }
 
-type mockPasteGateway struct {
-	id string
-}
-
-func (m *mockPasteGateway) GetId() string {
-	return m.id
-}
-
-type mockPasteStorageGateway struct {
-	bucketPath string
-	err        error
-}
-
-func (m *mockPasteStorageGateway) Upload(id string, text string) (string, error) {
-	return m.bucketPath, m.err
-}
-
 type mockMediator struct{}
 
 func (m *mockMediator) Subscribe(_ string, _ sharedEvents.EventHandler) {}
@@ -58,14 +41,13 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
 		&mockUserRepository{err: errors.New("not found")},
-		&mockPasteGateway{id: "aB3x9Z1q"},
-		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
 		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
+		ID:             "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Text:           "Hello, World!",
+		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -78,35 +60,6 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	}
 }
 
-func TestCreatePaste_WhenStorageUploadFails_ThenShouldReturnError(t *testing.T) {
-	uc := NewCreatePasteUseCase(
-		&mockPasteRepository{},
-		&mockUserRepository{user: &userDomain.User{
-			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-			Nickname:  "john",
-			Email:     "john@example.com",
-			CreatedAt: time.Now(),
-		}},
-		&mockPasteGateway{id: "aB3x9Z1q"},
-		&mockPasteStorageGateway{err: errors.New("storage error")},
-		&mockMediator{},
-	)
-
-	_, err := uc.Execute(CreatePasteInput{
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Text:           "Hello, World!",
-		ExpirationType: pasteEnums.NEVER,
-		Exposure:       pasteDomain.PUBLIC,
-	})
-
-	if err == nil {
-		t.Fatal("expected error when storage upload fails, got nil")
-	}
-	if err.Error() != "storage error" {
-		t.Errorf("expected error %q, got %q", "storage error", err.Error())
-	}
-}
-
 func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
@@ -116,16 +69,15 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteGateway{id: "aB3x9Z1q"},
-		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
 		&mockMediator{},
 	)
 
 	emptyTitle := ""
 	_, err := uc.Execute(CreatePasteInput{
+		ID:             "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &emptyTitle,
-		Text:           "Hello, World!",
+		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -144,14 +96,13 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteGateway{id: "aB3x9Z1q"},
-		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
 		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
+		ID:             "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Text:           "Hello, World!",
+		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -169,9 +120,9 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	folder := "my-folder"
 	password := "Secret@123"
 	tags := []string{"go", "test"}
+	id := "aB3x9Z1q"
+	objectUrl := "pastes/aB3x9Z1q.txt"
 
-	idGateway := &mockPasteGateway{id: "aB3x9Z1q"}
-	storageGateway := &mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"}
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
 		&mockUserRepository{user: &userDomain.User{
@@ -180,15 +131,14 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		idGateway,
-		storageGateway,
 		&mockMediator{},
 	)
 
 	input := CreatePasteInput{
+		ID:             id,
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &title,
-		Text:           "Hello, World!",
+		ObjectUrl:      objectUrl,
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 		Folder:         &folder,
@@ -201,8 +151,8 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if output.Paste.ID != idGateway.id {
-		t.Errorf("expected ID %q, got %q", idGateway.id, output.Paste.ID)
+	if output.Paste.ID != id {
+		t.Errorf("expected ID %q, got %q", id, output.Paste.ID)
 	}
 	if output.Paste.UserId != input.UserID {
 		t.Errorf("expected UserId %q, got %q", input.UserID, output.Paste.UserId)
@@ -210,8 +160,8 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if output.Paste.Title == nil || *output.Paste.Title != title {
 		t.Errorf("expected Title %q, got %v", title, output.Paste.Title)
 	}
-	if output.Paste.BucketPath != storageGateway.bucketPath {
-		t.Errorf("expected BucketPath %q, got %q", storageGateway.bucketPath, output.Paste.BucketPath)
+	if output.Paste.BucketPath != objectUrl {
+		t.Errorf("expected BucketPath %q, got %q", objectUrl, output.Paste.BucketPath)
 	}
 	if output.Paste.ExpirationType != pasteEnums.NEVER {
 		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.NEVER, output.Paste.ExpirationType)
@@ -242,14 +192,13 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteGateway{id: "aB3x9Z1q"},
-		&mockPasteStorageGateway{bucketPath: "pastes/aB3x9Z1q.txt"},
 		&mockMediator{},
 	)
 
 	output, err := uc.Execute(CreatePasteInput{
+		ID:             "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Text:           "Hello, World!",
+		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})

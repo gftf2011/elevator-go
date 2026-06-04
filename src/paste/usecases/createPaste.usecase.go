@@ -5,16 +5,16 @@ import (
 
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
-	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
 type CreatePasteInput struct {
+	ID             string
 	UserID         string
 	Title          *string
-	Text           string
+	ObjectUrl      string
 	ExpirationType pasteEnums.EXPIRATION_TYPE
 	Exposure       domain.EXPOSURE
 	Folder         *string
@@ -29,23 +29,17 @@ type CreatePasteOutput struct {
 type CreatePasteUseCase struct {
 	pasteRepository pasteRepositories.PasteRepository
 	userRepository  userRepositories.UserRepository
-	pasteGateway    pasteGateways.PasteGateway
-	storageGateway  pasteGateways.PasteStorageGateway
 	mediator        sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
 	pasteRepository pasteRepositories.PasteRepository,
 	userRepository userRepositories.UserRepository,
-	pasteGateway pasteGateways.PasteGateway,
-	storageGateway pasteGateways.PasteStorageGateway,
 	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
 		pasteRepository: pasteRepository,
 		userRepository:  userRepository,
-		pasteGateway:    pasteGateway,
-		storageGateway:  storageGateway,
 		mediator:        mediator,
 	}
 }
@@ -55,18 +49,11 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		return nil, errors.New("user not found")
 	}
 
-	id := uc.pasteGateway.GetId()
-
-	bucketPath, err := uc.storageGateway.Upload(id, input.Text)
-	if err != nil {
-		return nil, err
-	}
-
 	paste, err := domain.Paste{}.New(
-		id,
+		input.ID,
 		input.UserID,
 		input.Title,
-		bucketPath,
+		input.ObjectUrl,
 		&input.ExpirationType,
 		input.Exposure,
 		input.Folder,

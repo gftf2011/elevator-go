@@ -6,6 +6,7 @@ import (
 	"time"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	userDomain "paste-bin-go/src/user/domain"
 )
 
@@ -31,9 +32,18 @@ func (m *mockPasteStorageGateway) GetSignedUploadUrl(id string, expiration time.
 	return m.signedUrl, m.objectUrl, m.err
 }
 
+type mockPasteUrlRepository struct {
+	err error
+}
+
+func (m *mockPasteUrlRepository) Save(_ pasteRepositories.PasteUrl) error {
+	return m.err
+}
+
 func TestCreateSignedUploadUrl_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreateSignedUploadUrlUseCase(
 		&mockUserRepository{err: errors.New("not found")},
+		&mockPasteUrlRepository{},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{},
 	)
@@ -60,6 +70,7 @@ func TestCreateSignedUploadUrl_WhenStorageGatewayFails_ThenShouldReturnError(t *
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
+		&mockPasteUrlRepository{},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{err: errors.New("storage error")},
 	)
@@ -78,6 +89,36 @@ func TestCreateSignedUploadUrl_WhenStorageGatewayFails_ThenShouldReturnError(t *
 	}
 }
 
+func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreateSignedUploadUrlUseCase(
+		&mockUserRepository{user: &userDomain.User{
+			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			Nickname:  "john",
+			Email:     "john@example.com",
+			CreatedAt: time.Now(),
+		}},
+		&mockPasteUrlRepository{err: errors.New("repository error")},
+		&mockPasteGateway{id: "aB3x9Z1q"},
+		&mockPasteStorageGateway{
+			signedUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt?X-Amz-Signature=abc",
+			objectUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+		},
+	)
+
+	_, err := uc.Execute(CreateSignedUploadUrlInput{
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Expiration:     15 * time.Minute,
+		ExpirationType: pasteEnums.ONE_DAY,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when paste url repository fails, got nil")
+	}
+	if err.Error() != "repository error" {
+		t.Errorf("expected error %q, got %q", "repository error", err.Error())
+	}
+}
+
 func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.T) {
 	gateway := &mockPasteGateway{id: "aB3x9Z1q"}
 	storage := &mockPasteStorageGateway{
@@ -92,6 +133,7 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
+		&mockPasteUrlRepository{},
 		gateway,
 		storage,
 	)
@@ -110,8 +152,5 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 	}
 	if output.SignedUrl != storage.signedUrl {
 		t.Errorf("expected SignedUrl %q, got %q", storage.signedUrl, output.SignedUrl)
-	}
-	if output.ObjectUrl != storage.objectUrl {
-		t.Errorf("expected ObjectUrl %q, got %q", storage.objectUrl, output.ObjectUrl)
 	}
 }

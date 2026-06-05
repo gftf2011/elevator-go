@@ -16,7 +16,7 @@ type CreateSignedUploadUrlInput struct {
 }
 
 type CreateSignedUploadUrlOutput struct {
-	ID        string
+	Code      string
 	SignedUrl string
 	ObjectUrl string
 }
@@ -52,7 +52,7 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 	}
 
 	return &CreateSignedUploadUrlOutput{
-		ID:        id,
+		Code:      id,
 		SignedUrl: signedUrl,
 		ObjectUrl: objectUrl,
 	}, nil

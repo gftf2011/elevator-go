@@ -105,8 +105,8 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if output.ID != gateway.id {
-		t.Errorf("expected ID %q, got %q", gateway.id, output.ID)
+	if output.Code != gateway.id {
+		t.Errorf("expected Code %q, got %q", gateway.id, output.Code)
 	}
 	if output.SignedUrl != storage.signedUrl {
 		t.Errorf("expected SignedUrl %q, got %q", storage.signedUrl, output.SignedUrl)

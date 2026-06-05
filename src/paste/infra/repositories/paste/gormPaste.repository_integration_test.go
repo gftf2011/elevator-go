@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"gorm.io/driver/postgres"
@@ -21,9 +22,11 @@ import (
 var testDB *gorm.DB
 
 const (
-	testID     = "aB3x9Z1q"
+	testCode   = "aB3x9Z1q"
 	testUserID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 )
+
+var testID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
 
 func TestMain(m *testing.M) {
 	flag.Parse()
@@ -93,14 +96,15 @@ func truncatePastes(t *testing.T) {
 	}
 }
 
-func newTestPaste(t *testing.T, id string, title string) *domain.Paste {
+func newTestPaste(t *testing.T, id uuid.UUID, code string, title string) *domain.Paste {
 	t.Helper()
 	titleVal := title
 	paste, err := domain.Paste{}.Existing(
 		id,
+		code,
 		testUserID,
 		&titleVal,
-		"pastes/"+id+".txt",
+		"pastes/"+code+".txt",
 		pasteEnums.NEVER,
 		domain.PUBLIC,
 		nil, nil, nil, nil,
@@ -116,7 +120,7 @@ func TestSave_WhenPasteIsValid_ThenShouldPersistWithoutError(t *testing.T) {
 	truncatePastes(t)
 
 	repo := NewGormPasteRepository(testDB)
-	paste := newTestPaste(t, testID, "My Paste")
+	paste := newTestPaste(t, testID, testCode, "My Paste")
 
 	if err := repo.Save(paste); err != nil {
 		t.Fatalf("unexpected error on Save: %v", err)
@@ -127,7 +131,7 @@ func TestSave_WhenPasteIdAlreadyExists_ThenShouldReturnError(t *testing.T) {
 	truncatePastes(t)
 
 	repo := NewGormPasteRepository(testDB)
-	paste := newTestPaste(t, testID, "My Paste")
+	paste := newTestPaste(t, testID, testCode, "My Paste")
 
 	if err := repo.Save(paste); err != nil {
 		t.Fatalf("unexpected error on first Save: %v", err)
@@ -137,16 +141,16 @@ func TestSave_WhenPasteIdAlreadyExists_ThenShouldReturnError(t *testing.T) {
 	}
 }
 
-func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
+func TestFindByCode_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 	truncatePastes(t)
 
 	title := "My Paste"
-	bucketPath := "pastes/" + testID + ".txt"
+	bucketPath := "pastes/" + testCode + ".txt"
 	folder := "my-folder"
 	exposure := domain.PRIVATE
 
 	original, err := domain.Paste{}.Existing(
-		testID, testUserID, &title, bucketPath,
+		testID, testCode, testUserID, &title, bucketPath,
 		pasteEnums.ONE_DAY, exposure,
 		&folder, nil, nil, nil,
 		time.Now(),
@@ -160,13 +164,16 @@ func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindByCode(testCode)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
 
 	if found.ID != testID {
-		t.Errorf("expected ID %q, got %q", testID, found.ID)
+		t.Errorf("expected ID %v, got %v", testID, found.ID)
+	}
+	if found.Code != testCode {
+		t.Errorf("expected Code %q, got %q", testCode, found.Code)
 	}
 	if found.UserId != testUserID {
 		t.Errorf("expected UserId %q, got %q", testUserID, found.UserId)
@@ -191,14 +198,14 @@ func TestFindById_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) {
 	}
 }
 
-func TestFindById_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testing.T) {
+func TestFindByCode_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testing.T) {
 	truncatePastes(t)
 
 	title := "Tagged Paste"
 	tags := []string{"go", "test", "paste"}
 
 	original, err := domain.Paste{}.Existing(
-		testID, testUserID, &title, "pastes/"+testID+".txt",
+		testID, testCode, testUserID, &title, "pastes/"+testCode+".txt",
 		pasteEnums.NEVER, domain.PUBLIC,
 		nil, nil, nil, &tags,
 		time.Now(),
@@ -212,7 +219,7 @@ func TestFindById_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testing
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindByCode(testCode)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -230,7 +237,7 @@ func TestFindById_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testing
 	}
 }
 
-func TestFindById_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testing.T) {
+func TestFindByCode_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testing.T) {
 	truncatePastes(t)
 
 	title := "Protected Paste"
@@ -238,7 +245,7 @@ func TestFindById_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testin
 	salt := "random-salt-bytes"
 
 	original, err := domain.Paste{}.Existing(
-		testID, testUserID, &title, "pastes/"+testID+".txt",
+		testID, testCode, testUserID, &title, "pastes/"+testCode+".txt",
 		pasteEnums.NEVER, domain.PUBLIC,
 		nil, &hashedPassword, &salt, nil,
 		time.Now(),
@@ -252,7 +259,7 @@ func TestFindById_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testin
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindByCode(testCode)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -265,17 +272,17 @@ func TestFindById_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *testin
 	}
 }
 
-func TestFindById_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t *testing.T) {
+func TestFindByCode_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t *testing.T) {
 	truncatePastes(t)
 
 	repo := NewGormPasteRepository(testDB)
-	paste := newTestPaste(t, testID, "My Paste")
+	paste := newTestPaste(t, testID, testCode, "My Paste")
 
 	if err := repo.Save(paste); err != nil {
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindById(testID)
+	found, err := repo.FindByCode(testCode)
 	if err != nil {
 		t.Fatalf("unexpected error on FindById: %v", err)
 	}
@@ -294,17 +301,16 @@ func TestFindById_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t *
 	}
 }
 
-
-func TestFindById_WhenPasteDoesNotExist_ThenShouldReturnNil(t *testing.T) {
+func TestFindByCode_WhenPasteDoesNotExist_ThenShouldReturnNil(t *testing.T) {
 	truncatePastes(t)
 
 	repo := NewGormPasteRepository(testDB)
 
-	found, err := repo.FindById("notFound")
+	found, err := repo.FindByCode("notFound")
 	if err != nil {
 		t.Fatalf("expected nil error for non-existent paste, got %v", err)
 	}
 	if found != nil {
-		t.Errorf("expected nil paste for non-existent ID, got %v", found)
+		t.Errorf("expected nil paste for non-existent code, got %v", found)
 	}
 }

@@ -4,11 +4,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 )
 
 func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *testing.T) {
-	id := "aB3x9Z1q"
+	code := "aB3x9Z1q"
 	userId := "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 	title := "My Paste"
 	bucketPath := "pastes/aB3x9Z1q.txt"
@@ -17,14 +19,17 @@ func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *test
 	tags := []string{"go", "test"}
 
 	before := time.Now()
-	paste, err := Paste{}.New(id, userId, &title, bucketPath, nil, PUBLIC, &folder, &password, &tags)
+	paste, err := Paste{}.New(code, userId, &title, bucketPath, nil, PUBLIC, &folder, &password, &tags)
 	after := time.Now()
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if paste.ID != id {
-		t.Errorf("expected ID %q, got %q", id, paste.ID)
+	if paste.ID == uuid.Nil {
+		t.Error("expected ID to be a non-nil UUID")
+	}
+	if paste.Code != code {
+		t.Errorf("expected Code %q, got %q", code, paste.Code)
 	}
 	if paste.UserId != userId {
 		t.Errorf("expected UserId %q, got %q", userId, paste.UserId)
@@ -56,17 +61,20 @@ func TestNewPaste_WhenCreatedWithFullParameters_ThenShouldReturnNewPaste(t *test
 }
 
 func TestNewPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnNewPaste(t *testing.T) {
-	id := "aB3x9Z1q"
+	code := "aB3x9Z1q"
 	userId := "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 	bucketPath := "pastes/aB3x9Z1q.txt"
 
-	paste, err := Paste{}.New(id, userId, nil, bucketPath, nil, PUBLIC, nil, nil, nil)
+	paste, err := Paste{}.New(code, userId, nil, bucketPath, nil, PUBLIC, nil, nil, nil)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if paste.ID != id {
-		t.Errorf("expected ID %q, got %q", id, paste.ID)
+	if paste.ID == uuid.Nil {
+		t.Error("expected ID to be a non-nil UUID")
+	}
+	if paste.Code != code {
+		t.Errorf("expected Code %q, got %q", code, paste.Code)
 	}
 	if paste.UserId != userId {
 		t.Errorf("expected UserId %q, got %q", userId, paste.UserId)
@@ -174,7 +182,8 @@ func TestNewPaste_WhenTitleIsExactly100Characters_ThenShouldReturnNewPaste(t *te
 }
 
 func TestExistingPaste_WhenCreatedWithFullParameters_ThenShouldReturnPasteWithGivenValues(t *testing.T) {
-	id := "aB3x9Z1q"
+	id := uuid.New()
+	code := "aB3x9Z1q"
 	userId := "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 	title := "My Paste"
 	bucketPath := "pastes/aB3x9Z1q.txt"
@@ -184,13 +193,16 @@ func TestExistingPaste_WhenCreatedWithFullParameters_ThenShouldReturnPasteWithGi
 	tags := []string{"go", "test"}
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
-	paste, err := Paste{}.Existing(id, userId, &title, bucketPath, pasteEnums.ONE_DAY, PUBLIC, &folder, &hashedPassword, &salt, &tags, createdAt)
+	paste, err := Paste{}.Existing(id, code, userId, &title, bucketPath, pasteEnums.ONE_DAY, PUBLIC, &folder, &hashedPassword, &salt, &tags, createdAt)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if paste.ID != id {
-		t.Errorf("expected ID %q, got %q", id, paste.ID)
+		t.Errorf("expected ID %v, got %v", id, paste.ID)
+	}
+	if paste.Code != code {
+		t.Errorf("expected Code %q, got %q", code, paste.Code)
 	}
 	if paste.UserId != userId {
 		t.Errorf("expected UserId %q, got %q", userId, paste.UserId)
@@ -228,7 +240,7 @@ func TestExistingPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnPaste(t 
 	title := "My Paste"
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
-	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+	paste, err := Paste{}.Existing(uuid.New(), "aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -251,7 +263,7 @@ func TestExistingPaste_WhenCreated_ThenShouldNotPushEvents(t *testing.T) {
 	title := "My Paste"
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
-	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+	paste, err := Paste{}.Existing(uuid.New(), "aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -267,7 +279,7 @@ func TestExistingPaste_WhenPasswordIsProvided_ThenShouldStoreItAsIs(t *testing.T
 	salt := "some-salt"
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
-	paste, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, &hashedPassword, &salt, nil, createdAt)
+	paste, err := Paste{}.Existing(uuid.New(), "aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, &hashedPassword, &salt, nil, createdAt)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -284,7 +296,7 @@ func TestExistingPaste_WhenTitleIsEmpty_ThenShouldReturnError(t *testing.T) {
 	title := ""
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
-	_, err := Paste{}.Existing("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
+	_, err := Paste{}.Existing(uuid.New(), "aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, "pastes/aB3x9Z1q.txt", pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
 
 	if err == nil {
 		t.Error("expected error for empty title, got nil")

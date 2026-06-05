@@ -9,7 +9,7 @@ import (
 var uuidRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 type UserIdValidation struct {
-	steps []Step
+	steps []step
 }
 
 func (v UserIdValidation) Validate(userId string, n *notification.Notification) {
@@ -21,7 +21,7 @@ func (v UserIdValidation) Validate(userId string, n *notification.Notification) 
 }
 
 var UserId = UserIdValidation{
-	steps: []Step{
+	steps: []step{
 		{verify: func(userId string) bool { return uuidRegex.MatchString(userId) }, message: "invalid userId: must be a valid UUID"},
 	},
 }

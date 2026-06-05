@@ -11,7 +11,7 @@ import (
 )
 
 type CreatePasteInput struct {
-	ID             string
+	Code           string
 	UserID         string
 	Title          *string
 	ObjectUrl      string
@@ -50,7 +50,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 	}
 
 	paste, err := domain.Paste{}.New(
-		input.ID,
+		input.Code,
 		input.UserID,
 		input.Title,
 		input.ObjectUrl,

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	pasteDomain "paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
@@ -33,7 +35,7 @@ func (m *mockPasteRepository) Save(paste *pasteDomain.Paste) error {
 	return m.err
 }
 
-func (m *mockPasteRepository) FindById(id string) (*pasteDomain.Paste, error) {
+func (m *mockPasteRepository) FindByCode(code string) (*pasteDomain.Paste, error) {
 	return nil, nil
 }
 
@@ -45,7 +47,7 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
-		ID:             "aB3x9Z1q",
+		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
@@ -74,7 +76,7 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 
 	emptyTitle := ""
 	_, err := uc.Execute(CreatePasteInput{
-		ID:             "aB3x9Z1q",
+		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &emptyTitle,
 		ObjectUrl:      "pastes/aB3x9Z1q.txt",
@@ -100,7 +102,7 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
-		ID:             "aB3x9Z1q",
+		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
@@ -120,7 +122,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	folder := "my-folder"
 	password := "Secret@123"
 	tags := []string{"go", "test"}
-	id := "aB3x9Z1q"
+	code := "aB3x9Z1q"
 	objectUrl := "pastes/aB3x9Z1q.txt"
 
 	uc := NewCreatePasteUseCase(
@@ -135,7 +137,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	)
 
 	input := CreatePasteInput{
-		ID:             id,
+		Code:           code,
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &title,
 		ObjectUrl:      objectUrl,
@@ -151,8 +153,11 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if output.Paste.ID != id {
-		t.Errorf("expected ID %q, got %q", id, output.Paste.ID)
+	if output.Paste.ID == uuid.Nil {
+		t.Error("expected ID to be a non-nil UUID")
+	}
+	if output.Paste.Code != code {
+		t.Errorf("expected Code %q, got %q", code, output.Paste.Code)
 	}
 	if output.Paste.UserId != input.UserID {
 		t.Errorf("expected UserId %q, got %q", input.UserID, output.Paste.UserId)
@@ -196,7 +201,7 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 	)
 
 	output, err := uc.Execute(CreatePasteInput{
-		ID:             "aB3x9Z1q",
+		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,

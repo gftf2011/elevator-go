@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
@@ -18,9 +19,9 @@ import (
 type EXPOSURE int
 
 const (
-	PUBLIC		EXPOSURE = iota
-	PRIVATE		EXPOSURE = iota
-	UNLISTED	EXPOSURE = iota
+	PUBLIC   EXPOSURE = iota
+	PRIVATE  EXPOSURE = iota
+	UNLISTED EXPOSURE = iota
 )
 
 func generateSalt() ([]byte, error) {
@@ -43,10 +44,10 @@ func hashPassword(password string, salt []byte) (string, error) {
 	return string(bcryptHash), nil
 }
 
-func validate(id, userId, title string, password *string) error {
+func validate(code, userId, title string, password *string) error {
 	n := &notification.Notification{}
 
-	validation.Id.Validate(id, n)
+	validation.Code.Validate(code, n)
 	validation.UserId.Validate(userId, n)
 	validation.Title.Validate(title, n)
 	if password != nil {
@@ -59,7 +60,7 @@ func validate(id, userId, title string, password *string) error {
 	return nil
 }
 
-func (Paste) New(id string, userId string, title *string, bucketPath string, expirationType *pasteEnums.EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
+func (Paste) New(code string, userId string, title *string, bucketPath string, expirationType *pasteEnums.EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
 	createdAt := time.Now()
 	if title == nil {
 		defaultTitle := "UNTITLED"
@@ -70,7 +71,7 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 		expirationType = &defaultExpiration
 	}
 
-	if err := validate(id, userId, *title, password); err != nil {
+	if err := validate(code, userId, *title, password); err != nil {
 		return nil, err
 	}
 
@@ -94,7 +95,8 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 	}
 
 	paste := &Paste{
-		ID:             id,
+		ID:             uuid.New(),
+		Code:           code,
 		UserId:         userId,
 		Title:          title,
 		BucketPath:     bucketPath,
@@ -107,13 +109,14 @@ func (Paste) New(id string, userId string, title *string, bucketPath string, exp
 		Tags:           tags,
 	}
 
-	paste.events = append(paste.events, pasteEvents.NewPasteCreatedEvent(paste.ID, paste.ExpirationType, paste.CreatedAt))
+	paste.events = append(paste.events, pasteEvents.NewPasteCreatedEvent(paste.ID.String(), paste.ExpirationType, paste.CreatedAt))
 
 	return paste, nil
 }
 
 func (Paste) Existing(
-	id string,
+	id uuid.UUID,
+	code string,
 	userId string,
 	title *string,
 	bucketPath string,
@@ -130,12 +133,13 @@ func (Paste) Existing(
 		titleStr = *title
 	}
 
-	if err := validate(id, userId, titleStr, nil); err != nil {
+	if err := validate(code, userId, titleStr, nil); err != nil {
 		return nil, err
 	}
 
 	return &Paste{
 		ID:             id,
+		Code:           code,
 		UserId:         userId,
 		Title:          title,
 		BucketPath:     bucketPath,
@@ -199,16 +203,17 @@ func (p *Paste) VerifyPassword(password string) bool {
 }
 
 type Paste struct {
-	ID 				string
-	UserId	 		string
-	Title	 		*string
-	BucketPath 		string
-	CreatedAt 		time.Time
-	ExpirationType	pasteEnums.EXPIRATION_TYPE
-	Exposure		EXPOSURE
-	Folder			*string
-	Password		*string
-	Salt			*string
-	Tags			*[]string
-	events			[]sharedEvents.Event
+	ID             uuid.UUID
+	Code           string
+	UserId         string
+	Title          *string
+	BucketPath     string
+	CreatedAt      time.Time
+	ExpirationType pasteEnums.EXPIRATION_TYPE
+	Exposure       EXPOSURE
+	Folder         *string
+	Password       *string
+	Salt           *string
+	Tags           *[]string
+	events         []sharedEvents.Event
 }

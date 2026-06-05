@@ -14,7 +14,7 @@ var (
 )
 
 type PasswordValidation struct {
-	steps []Step
+	steps []step
 }
 
 func (v PasswordValidation) Validate(password string, n *notification.Notification) {
@@ -26,7 +26,7 @@ func (v PasswordValidation) Validate(password string, n *notification.Notificati
 }
 
 var Password = PasswordValidation{
-	steps: []Step{
+	steps: []step{
 		{verify: func(p string) bool { return len(p) >= 8 }, message: "invalid password: must be at least 8 characters"},
 		{verify: func(p string) bool { return len(p) <= 40 }, message: "invalid password: must be at most 40 characters"},
 		{verify: func(p string) bool { return hasUppercase.MatchString(p) }, message: "invalid password: must contain at least one uppercase letter"},

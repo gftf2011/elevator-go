@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"paste-bin-go/src/paste/domain"
@@ -13,8 +14,9 @@ import (
 )
 
 type pasteModel struct {
-	ID             string    `gorm:"column:id;primaryKey"`
+	ID             uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
 	UserID         string    `gorm:"column:user_id"`
+	Code           string    `gorm:"column:code;primaryKey"`
 	Title          *string   `gorm:"column:title"`
 	BucketPath     string    `gorm:"column:bucket_path"`
 	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime:false"`
@@ -33,8 +35,9 @@ const hashPartitions = 62
 func MigratePasteTable(db *gorm.DB) error {
 	if err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS pastes (
-			id              VARCHAR      NOT NULL,
+			id              UUID         NOT NULL,
 			user_id         VARCHAR      NOT NULL,
+			code            VARCHAR      NOT NULL,
 			title           VARCHAR,
 			bucket_path     VARCHAR      NOT NULL,
 			created_at      TIMESTAMPTZ  NOT NULL,
@@ -44,8 +47,8 @@ func MigratePasteTable(db *gorm.DB) error {
 			password        VARCHAR,
 			salt            VARCHAR,
 			tags            TEXT,
-			PRIMARY KEY (id)
-		) PARTITION BY HASH (id);
+			PRIMARY KEY (id, code)
+		) PARTITION BY HASH (code);
 	`).Error; err != nil {
 		return err
 	}
@@ -58,6 +61,12 @@ func MigratePasteTable(db *gorm.DB) error {
 		`, i, hashPartitions, i)).Error; err != nil {
 			return err
 		}
+	}
+
+	if err := db.Exec(`
+		CREATE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code);
+	`).Error; err != nil {
+		return err
 	}
 
 	return nil
@@ -77,6 +86,7 @@ func toModel(paste *domain.Paste) (*pasteModel, error) {
 	return &pasteModel{
 		ID:             paste.ID,
 		UserID:         paste.UserId,
+		Code:           paste.Code,
 		Title:          paste.Title,
 		BucketPath:     paste.BucketPath,
 		CreatedAt:      paste.CreatedAt,
@@ -101,6 +111,7 @@ func toDomain(m *pasteModel) (*domain.Paste, error) {
 
 	return domain.Paste{}.Existing(
 		m.ID,
+		m.Code,
 		m.UserID,
 		m.Title,
 		m.BucketPath,
@@ -130,9 +141,9 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	return r.db.Create(model).Error
 }
 
-func (r *GormPasteRepository) FindById(id string) (*domain.Paste, error) {
+func (r *GormPasteRepository) FindByCode(code string) (*domain.Paste, error) {
 	var model pasteModel
-	err := r.db.Where("id = ?", id).First(&model).Error
+	err := r.db.Where("code = ?", code).First(&model).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

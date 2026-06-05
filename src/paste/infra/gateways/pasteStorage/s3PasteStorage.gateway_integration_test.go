@@ -1,19 +1,85 @@
-package gateways
+package pasteStorage
 
 import (
 	"compress/gzip"
 	"context"
+	"flag"
 	"fmt"
 	"io"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
 )
 
 var testS3Client *s3.Client
 
 const testBucketName = "test-paste-bucket"
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if testing.Short() {
+		os.Exit(m.Run())
+	}
+
+	ctx := context.Background()
+
+	minioContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "minio/minio:latest",
+			ExposedPorts: []string{"9000/tcp"},
+			Env: map[string]string{
+				"MINIO_ROOT_USER":     "minioadmin",
+				"MINIO_ROOT_PASSWORD": "minioadmin",
+			},
+			Cmd:        []string{"server", "/data"},
+			WaitingFor: wait.ForHTTP("/minio/health/live").WithPort("9000/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start minio container: %v", err))
+	}
+	defer minioContainer.Terminate(ctx)
+
+	minioHost, err := minioContainer.Host(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("failed to get minio host: %v", err))
+	}
+	minioPort, err := minioContainer.MappedPort(ctx, "9000")
+	if err != nil {
+		panic(fmt.Sprintf("failed to get minio port: %v", err))
+	}
+
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion("us-east-1"),
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
+		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())),
+	)
+	if err != nil {
+		panic(fmt.Sprintf("failed to load aws config: %v", err))
+	}
+
+	testS3Client = s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+	})
+
+	if _, err := testS3Client.CreateBucket(ctx, &s3.CreateBucketInput{
+		Bucket: aws.String(testBucketName),
+	}); err != nil {
+		panic(fmt.Sprintf("failed to create test bucket: %v", err))
+	}
+
+	os.Exit(m.Run())
+}
 
 func skipIfShort(t *testing.T) {
 	t.Helper()
@@ -68,9 +134,9 @@ func TestUpload_WhenFileIsUploaded_ThenBodyShouldBeGzipCompressed(t *testing.T) 
 	}
 
 	result, err := testS3Client.GetObject(context.Background(), &s3.GetObjectInput{
-		Bucket:                     aws.String(testBucketName),
-		Key:                        aws.String("paste/aB3x9Z1q.txt"),
-		ResponseContentEncoding:    aws.String("gzip"),
+		Bucket:                  aws.String(testBucketName),
+		Key:                     aws.String("paste/aB3x9Z1q.txt"),
+		ResponseContentEncoding: aws.String("gzip"),
 	})
 	if err != nil {
 		t.Fatalf("failed to get object: %v", err)
@@ -131,5 +197,23 @@ func TestUpload_WhenCalledWithSameId_ThenShouldOverwriteObject(t *testing.T) {
 
 	if string(decompressed) != "updated content" {
 		t.Errorf("expected %q after overwrite, got %q", "updated content", string(decompressed))
+	}
+}
+
+func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *testing.T) {
+	skipIfShort(t)
+
+	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+
+	signedUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute, pasteEnums.ONE_DAY)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if signedUrl == "" {
+		t.Error("expected non-empty signed URL")
+	}
+	if objectUrl == "" {
+		t.Error("expected non-empty object URL")
 	}
 }

@@ -1,4 +1,4 @@
-package gateways
+package paste
 
 import (
 	"context"
@@ -7,10 +7,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -53,56 +49,18 @@ func TestMain(m *testing.M) {
 	})
 	defer testRedisClient.Close()
 
-	// Initialise the singleton pool with the test Redis client.
 	NewRedisPasteGateway(testRedisClient)
-
-	localstackContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "localstack/localstack:3",
-			ExposedPorts: []string{"4566/tcp"},
-			Env:          map[string]string{"SERVICES": "s3"},
-			WaitingFor:   wait.ForListeningPort("4566/tcp"),
-		},
-		Started: true,
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to start localstack container: %v", err))
-	}
-	defer localstackContainer.Terminate(ctx)
-
-	localstackHost, err := localstackContainer.Host(ctx)
-	if err != nil {
-		panic(fmt.Sprintf("failed to get localstack host: %v", err))
-	}
-	localstackPort, err := localstackContainer.MappedPort(ctx, "4566")
-	if err != nil {
-		panic(fmt.Sprintf("failed to get localstack port: %v", err))
-	}
-
-	cfg, err := awsconfig.LoadDefaultConfig(ctx,
-		awsconfig.WithRegion("us-east-1"),
-		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
-		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", localstackHost, localstackPort.Port())),
-	)
-	if err != nil {
-		panic(fmt.Sprintf("failed to load aws config: %v", err))
-	}
-
-	testS3Client = s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.UsePathStyle = true
-	})
-
-	if _, err := testS3Client.CreateBucket(ctx, &s3.CreateBucketInput{
-		Bucket: aws.String(testBucketName),
-	}); err != nil {
-		panic(fmt.Sprintf("failed to create test bucket: %v", err))
-	}
 
 	os.Exit(m.Run())
 }
 
-// resetPool clears the in-memory pool and the Redis list between tests.
-// It also skips the test when running in short mode.
+func skipIfShort(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+}
+
 func resetPool(t *testing.T) {
 	t.Helper()
 	if testing.Short() {
@@ -151,7 +109,6 @@ func TestGetId_WhenPoolIsExhausted_ThenRefillsFromRedis(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Seed one ID so the first call loads it and exhausts the pool.
 	testRedisClient.RPush(ctx, idsListKey, "aB3x9Z1q")
 
 	gw := NewRedisPasteGateway(testRedisClient)
@@ -160,11 +117,8 @@ func TestGetId_WhenPoolIsExhausted_ThenRefillsFromRedis(t *testing.T) {
 		t.Fatalf("expected %q on first call, got %q", "aB3x9Z1q", first)
 	}
 
-	// Pool is now empty and Redis list is empty.
-	// Push a new ID to Redis to simulate a fresh batch being available.
 	testRedisClient.RPush(ctx, idsListKey, "cD4y8W2r")
 
-	// GetId must refill from Redis since the pool is empty.
 	second := gw.GetId()
 	if second != "cD4y8W2r" {
 		t.Errorf("expected %q after pool refill, got %q", "cD4y8W2r", second)

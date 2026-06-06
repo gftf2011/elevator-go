@@ -1,0 +1,175 @@
+package pasteurl
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+var testDB *gorm.DB
+
+const (
+	testID         = "00000000-0000-0000-0000-000000000001"
+	testPasteCode  = "aB3x9Z1q"
+	testBucketPath = "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt"
+)
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if testing.Short() {
+		os.Exit(m.Run())
+	}
+
+	ctx := context.Background()
+
+	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "postgres:18",
+			ExposedPorts: []string{"5432/tcp"},
+			Env: map[string]string{
+				"POSTGRES_USER":     "test",
+				"POSTGRES_PASSWORD": "test",
+				"POSTGRES_DB":       "testdb",
+			},
+			WaitingFor: wait.ForListeningPort("5432/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start postgres container: %v", err))
+	}
+	defer container.Terminate(ctx)
+
+	host, err := container.Host(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("failed to get container host: %v", err))
+	}
+	port, err := container.MappedPort(ctx, "5432")
+	if err != nil {
+		panic(fmt.Sprintf("failed to get container port: %v", err))
+	}
+
+	dsn := fmt.Sprintf(
+		"host=%s port=%s user=test password=test dbname=testdb sslmode=disable",
+		host, port.Port(),
+	)
+	testDB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to connect to postgres: %v", err))
+	}
+
+	if err := MigratePasteUrlTable(testDB); err != nil {
+		panic(fmt.Sprintf("failed to migrate paste_urls table: %v", err))
+	}
+
+	os.Exit(m.Run())
+}
+
+func skipIfShort(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+}
+
+func truncatePasteUrls(t *testing.T) {
+	t.Helper()
+	skipIfShort(t)
+	if err := testDB.Exec("TRUNCATE TABLE paste_urls").Error; err != nil {
+		t.Fatalf("failed to truncate paste_urls table: %v", err)
+	}
+}
+
+func TestSave_WhenPasteUrlIsValid_ThenShouldPersistWithoutError(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+
+	err := repo.Save(PasteUrl{
+		ID:         testID,
+		PasteCode:  testPasteCode,
+		BucketPath: testBucketPath,
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+}
+
+func TestSave_WhenPasteCodeAlreadyExists_ThenShouldReturnError(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+
+	if err := repo.Save(PasteUrl{
+		ID:         testID,
+		PasteCode:  testPasteCode,
+		BucketPath: testBucketPath,
+	}); err != nil {
+		t.Fatalf("unexpected error on first Save: %v", err)
+	}
+
+	err := repo.Save(PasteUrl{
+		ID:         "00000000-0000-0000-0000-000000000002",
+		PasteCode:  testPasteCode,
+		BucketPath: testBucketPath,
+	})
+	if err == nil {
+		t.Fatal("expected error on duplicate paste_code Save, got nil")
+	}
+}
+
+func TestFindByPasteCode_WhenPasteUrlExists_ThenShouldReturnCorrectFields(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+
+	if err := repo.Save(PasteUrl{
+		ID:         testID,
+		PasteCode:  testPasteCode,
+		BucketPath: testBucketPath,
+	}); err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+
+	found, err := repo.FindByPasteCode(testPasteCode)
+	if err != nil {
+		t.Fatalf("unexpected error on FindByPasteCode: %v", err)
+	}
+	if found == nil {
+		t.Fatal("expected paste url, got nil")
+	}
+	if found.ID != testID {
+		t.Errorf("expected ID %q, got %q", testID, found.ID)
+	}
+	if found.PasteCode != testPasteCode {
+		t.Errorf("expected PasteCode %q, got %q", testPasteCode, found.PasteCode)
+	}
+	if found.BucketPath != testBucketPath {
+		t.Errorf("expected BucketPath %q, got %q", testBucketPath, found.BucketPath)
+	}
+}
+
+func TestFindByPasteCode_WhenPasteUrlDoesNotExist_ThenShouldReturnNil(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+
+	found, err := repo.FindByPasteCode("notExist")
+	if err != nil {
+		t.Fatalf("expected nil error for non-existent paste url, got %v", err)
+	}
+	if found != nil {
+		t.Errorf("expected nil for non-existent paste url, got %v", found)
+	}
+}

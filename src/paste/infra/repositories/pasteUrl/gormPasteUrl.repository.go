@@ -23,7 +23,7 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 			id           VARCHAR NOT NULL,
 			paste_code   VARCHAR NOT NULL,
 			bucket_path  VARCHAR NOT NULL,
-			PRIMARY KEY (id),
+			PRIMARY KEY (id, paste_code),
 			UNIQUE       (paste_code)
 		) PARTITION BY HASH (paste_code);
 	`).Error; err != nil {

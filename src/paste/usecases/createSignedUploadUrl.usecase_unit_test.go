@@ -6,7 +6,6 @@ import (
 	"time"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
-	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	userDomain "paste-bin-go/src/user/domain"
 )
 
@@ -32,18 +31,11 @@ func (m *mockPasteStorageGateway) GetSignedUploadUrl(id string, expiration time.
 	return m.signedUrl, m.objectUrl, m.err
 }
 
-type mockPasteUrlRepository struct {
-	err error
-}
-
-func (m *mockPasteUrlRepository) Save(_ pasteRepositories.PasteUrl) error {
-	return m.err
-}
 
 func TestCreateSignedUploadUrl_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreateSignedUploadUrlUseCase(
 		&mockUserRepository{err: errors.New("not found")},
-		&mockPasteUrlRepository{},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{},
 	)
@@ -70,7 +62,7 @@ func TestCreateSignedUploadUrl_WhenStorageGatewayFails_ThenShouldReturnError(t *
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteUrlRepository{},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{err: errors.New("storage error")},
 	)
@@ -97,7 +89,7 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteUrlRepository{err: errors.New("repository error")},
+		&mockPasteUrlRepository{saveErr: errors.New("repository error")},
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{
 			signedUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt?X-Amz-Signature=abc",
@@ -133,7 +125,7 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 			Email:     "john@example.com",
 			CreatedAt: time.Now(),
 		}},
-		&mockPasteUrlRepository{},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		gateway,
 		storage,
 	)

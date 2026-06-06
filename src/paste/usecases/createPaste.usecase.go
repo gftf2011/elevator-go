@@ -14,7 +14,6 @@ type CreatePasteInput struct {
 	Code           string
 	UserID         string
 	Title          *string
-	ObjectUrl      string
 	ExpirationType pasteEnums.EXPIRATION_TYPE
 	Exposure       domain.EXPOSURE
 	Folder         *string
@@ -27,20 +26,23 @@ type CreatePasteOutput struct {
 }
 
 type CreatePasteUseCase struct {
-	pasteRepository pasteRepositories.PasteRepository
-	userRepository  userRepositories.UserRepository
-	mediator        sharedEvents.EventMediator
+	pasteRepository    pasteRepositories.PasteRepository
+	pasteUrlRepository pasteRepositories.PasteUrlRepository
+	userRepository     userRepositories.UserRepository
+	mediator           sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
 	pasteRepository pasteRepositories.PasteRepository,
+	pasteUrlRepository pasteRepositories.PasteUrlRepository,
 	userRepository userRepositories.UserRepository,
 	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
-		pasteRepository: pasteRepository,
-		userRepository:  userRepository,
-		mediator:        mediator,
+		pasteRepository:    pasteRepository,
+		pasteUrlRepository: pasteUrlRepository,
+		userRepository:     userRepository,
+		mediator:           mediator,
 	}
 }
 
@@ -49,11 +51,19 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		return nil, errors.New("user not found")
 	}
 
+	pasteUrl, err := uc.pasteUrlRepository.FindByCode(input.Code)
+	if err != nil {
+		return nil, err
+	}
+	if pasteUrl == nil {
+		return nil, errors.New("paste url not found")
+	}
+
 	paste, err := domain.Paste{}.New(
 		input.Code,
 		input.UserID,
 		input.Title,
-		input.ObjectUrl,
+		pasteUrl.BucketPath,
 		&input.ExpirationType,
 		input.Exposure,
 		input.Folder,

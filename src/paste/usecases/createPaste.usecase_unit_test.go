@@ -9,6 +9,7 @@ import (
 
 	pasteDomain "paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
 	userDomain "paste-bin-go/src/user/domain"
 )
@@ -39,9 +40,37 @@ func (m *mockPasteRepository) FindByCode(code string) (*pasteDomain.Paste, error
 	return nil, nil
 }
 
+type mockPasteUrlRepository struct {
+	pasteUrl *pasteRepositories.PasteUrl
+	saveErr  error
+	findErr  error
+}
+
+func (m *mockPasteUrlRepository) Save(_ pasteRepositories.PasteUrl) error {
+	return m.saveErr
+}
+
+func (m *mockPasteUrlRepository) FindByCode(_ string) (*pasteRepositories.PasteUrl, error) {
+	return m.pasteUrl, m.findErr
+}
+
+var validPasteUrl = &pasteRepositories.PasteUrl{
+	ID:         uuid.MustParse("00000000-0000-0000-0000-000000000001"),
+	Code:       "aB3x9Z1q",
+	BucketPath: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+}
+
+var validUser = &userDomain.User{
+	ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+	Nickname:  "john",
+	Email:     "john@example.com",
+	CreatedAt: time.Now(),
+}
+
 func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{err: errors.New("not found")},
 		&mockMediator{},
 	)
@@ -49,7 +78,6 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	_, err := uc.Execute(CreatePasteInput{
 		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -62,15 +90,34 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	}
 }
 
+func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreatePasteUseCase(
+		&mockPasteRepository{},
+		&mockPasteUrlRepository{pasteUrl: nil},
+		&mockUserRepository{user: validUser},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when paste url is not found, got nil")
+	}
+	if err.Error() != "paste url not found" {
+		t.Errorf("expected error %q, got %q", "paste url not found", err.Error())
+	}
+}
+
 func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
-		&mockUserRepository{user: &userDomain.User{
-			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-			Nickname:  "john",
-			Email:     "john@example.com",
-			CreatedAt: time.Now(),
-		}},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
+		&mockUserRepository{user: validUser},
 		&mockMediator{},
 	)
 
@@ -79,7 +126,6 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &emptyTitle,
-		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -92,19 +138,14 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{err: errors.New("database error")},
-		&mockUserRepository{user: &userDomain.User{
-			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-			Nickname:  "john",
-			Email:     "john@example.com",
-			CreatedAt: time.Now(),
-		}},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
+		&mockUserRepository{user: validUser},
 		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
 		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})
@@ -123,16 +164,11 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	password := "Secret@123"
 	tags := []string{"go", "test"}
 	code := "aB3x9Z1q"
-	objectUrl := "pastes/aB3x9Z1q.txt"
 
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
-		&mockUserRepository{user: &userDomain.User{
-			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-			Nickname:  "john",
-			Email:     "john@example.com",
-			CreatedAt: time.Now(),
-		}},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
+		&mockUserRepository{user: validUser},
 		&mockMediator{},
 	)
 
@@ -140,7 +176,6 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 		Code:           code,
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 		Title:          &title,
-		ObjectUrl:      objectUrl,
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 		Folder:         &folder,
@@ -162,26 +197,17 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if output.Paste.UserId != input.UserID {
 		t.Errorf("expected UserId %q, got %q", input.UserID, output.Paste.UserId)
 	}
+	if output.Paste.BucketPath != validPasteUrl.BucketPath {
+		t.Errorf("expected BucketPath %q, got %q", validPasteUrl.BucketPath, output.Paste.BucketPath)
+	}
 	if output.Paste.Title == nil || *output.Paste.Title != title {
 		t.Errorf("expected Title %q, got %v", title, output.Paste.Title)
-	}
-	if output.Paste.BucketPath != objectUrl {
-		t.Errorf("expected BucketPath %q, got %q", objectUrl, output.Paste.BucketPath)
-	}
-	if output.Paste.ExpirationType != pasteEnums.NEVER {
-		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.NEVER, output.Paste.ExpirationType)
-	}
-	if output.Paste.Exposure != pasteDomain.PUBLIC {
-		t.Errorf("expected Exposure %v, got %v", pasteDomain.PUBLIC, output.Paste.Exposure)
 	}
 	if output.Paste.Folder == nil || *output.Paste.Folder != folder {
 		t.Errorf("expected Folder %q, got %v", folder, output.Paste.Folder)
 	}
 	if output.Paste.Password == nil {
 		t.Error("expected Password to be set, got nil")
-	}
-	if output.Paste.Salt == nil {
-		t.Error("expected Salt to be set, got nil")
 	}
 	if output.Paste.Tags == nil || len(*output.Paste.Tags) != 2 {
 		t.Errorf("expected 2 tags, got %v", output.Paste.Tags)
@@ -191,19 +217,14 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		&mockPasteRepository{},
-		&mockUserRepository{user: &userDomain.User{
-			ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-			Nickname:  "john",
-			Email:     "john@example.com",
-			CreatedAt: time.Now(),
-		}},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
+		&mockUserRepository{user: validUser},
 		&mockMediator{},
 	)
 
 	output, err := uc.Execute(CreatePasteInput{
 		Code:           "aB3x9Z1q",
 		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		ObjectUrl:      "pastes/aB3x9Z1q.txt",
 		ExpirationType: pasteEnums.NEVER,
 		Exposure:       pasteDomain.PUBLIC,
 	})

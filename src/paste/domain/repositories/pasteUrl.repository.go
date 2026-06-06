@@ -10,4 +10,5 @@ type PasteUrl struct {
 
 type PasteUrlRepository interface {
 	Save(pasteUrl PasteUrl) error
+	FindByCode(code string) (*PasteUrl, error)
 }

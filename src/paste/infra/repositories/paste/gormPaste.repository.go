@@ -18,7 +18,6 @@ type pasteModel struct {
 	UserID         string    `gorm:"column:user_id"`
 	Code           string    `gorm:"column:code;primaryKey"`
 	Title          *string   `gorm:"column:title"`
-	BucketPath     string    `gorm:"column:bucket_path"`
 	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime:false"`
 	ExpirationType int       `gorm:"column:expiration_type"`
 	Exposure       int       `gorm:"column:exposure"`
@@ -35,14 +34,13 @@ const hashPartitions = 62
 func MigratePasteTable(db *gorm.DB) error {
 	if err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS pastes (
-			id              UUID         NOT NULL,
-			user_id         VARCHAR      NOT NULL,
-			code            VARCHAR      NOT NULL,
+			id              UUID        NOT NULL,
+			user_id         VARCHAR     NOT NULL,
+			code            VARCHAR     NOT NULL,
 			title           VARCHAR,
-			bucket_path     VARCHAR      NOT NULL,
-			created_at      TIMESTAMPTZ  NOT NULL,
-			expiration_type INTEGER      NOT NULL,
-			exposure        INTEGER      NOT NULL,
+			created_at      TIMESTAMPTZ NOT NULL,
+			expiration_type INTEGER     NOT NULL,
+			exposure        INTEGER     NOT NULL,
 			folder          VARCHAR,
 			password        VARCHAR,
 			salt            VARCHAR,
@@ -88,7 +86,6 @@ func toModel(paste *domain.Paste) (*pasteModel, error) {
 		UserID:         paste.UserId,
 		Code:           paste.Code,
 		Title:          paste.Title,
-		BucketPath:     paste.BucketPath,
 		CreatedAt:      paste.CreatedAt,
 		ExpirationType: int(paste.ExpirationType),
 		Exposure:       int(paste.Exposure),
@@ -114,7 +111,6 @@ func toDomain(m *pasteModel) (*domain.Paste, error) {
 		m.Code,
 		m.UserID,
 		m.Title,
-		m.BucketPath,
 		pasteEnums.EXPIRATION_TYPE(m.ExpirationType),
 		domain.EXPOSURE(m.Exposure),
 		m.Folder,

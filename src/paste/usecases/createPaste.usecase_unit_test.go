@@ -72,6 +72,7 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 		&mockPasteRepository{},
 		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{err: errors.New("not found")},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 
@@ -95,6 +96,7 @@ func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) 
 		&mockPasteRepository{},
 		&mockPasteUrlRepository{pasteUrl: nil},
 		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 
@@ -118,6 +120,7 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 		&mockPasteRepository{},
 		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 
@@ -140,6 +143,7 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 		&mockPasteRepository{err: errors.New("database error")},
 		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 
@@ -158,6 +162,30 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 	}
 }
 
+func TestCreatePaste_WhenUpdateObjectTagsFails_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreatePasteUseCase(
+		&mockPasteRepository{},
+		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
+		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{err: errors.New("tagging error")},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when UpdateObjectTags fails, got nil")
+	}
+	if err.Error() != "tagging error" {
+		t.Errorf("expected error %q, got %q", "tagging error", err.Error())
+	}
+}
+
 func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	title := "My Paste"
 	folder := "my-folder"
@@ -169,6 +197,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 		&mockPasteRepository{},
 		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 
@@ -197,9 +226,6 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	if output.Paste.UserId != input.UserID {
 		t.Errorf("expected UserId %q, got %q", input.UserID, output.Paste.UserId)
 	}
-	if output.Paste.BucketPath != validPasteUrl.BucketPath {
-		t.Errorf("expected BucketPath %q, got %q", validPasteUrl.BucketPath, output.Paste.BucketPath)
-	}
 	if output.Paste.Title == nil || *output.Paste.Title != title {
 		t.Errorf("expected Title %q, got %v", title, output.Paste.Title)
 	}
@@ -219,6 +245,7 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 		&mockPasteRepository{},
 		&mockPasteUrlRepository{pasteUrl: validPasteUrl},
 		&mockUserRepository{user: validUser},
+		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
 

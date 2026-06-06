@@ -205,7 +205,7 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *
 
 	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
 
-	signedUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute, pasteEnums.ONE_DAY)
+	signedUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -215,5 +215,44 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *
 	}
 	if objectUrl == "" {
 		t.Error("expected non-empty object URL")
+	}
+}
+
+func TestUpdateObjectTags_WhenCalled_ThenShouldSetLinkedTagAndExpirationType(t *testing.T) {
+	skipIfShort(t)
+
+	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+
+	objectUrl, err := gw.Upload("aB3x9Z1q", "Hello, World!")
+	if err != nil {
+		t.Fatalf("unexpected error uploading object: %v", err)
+	}
+
+	if err := gw.UpdateObjectTags(objectUrl, pasteEnums.ONE_DAY); err != nil {
+		t.Fatalf("unexpected error updating tags: %v", err)
+	}
+
+	region := testS3Client.Options().Region
+	prefix := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", testBucketName, region)
+	key := objectUrl[len(prefix):]
+
+	tagging, err := testS3Client.GetObjectTagging(context.Background(), &s3.GetObjectTaggingInput{
+		Bucket: aws.String(testBucketName),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		t.Fatalf("failed to get object tagging: %v", err)
+	}
+
+	tags := make(map[string]string, len(tagging.TagSet))
+	for _, tag := range tagging.TagSet {
+		tags[aws.ToString(tag.Key)] = aws.ToString(tag.Value)
+	}
+
+	if tags["status"] != "linked" {
+		t.Errorf("expected tag status=linked, got %q", tags["status"])
+	}
+	if tags["expiration-type"] != "ONE_DAY" {
+		t.Errorf("expected tag expiration-type=ONE_DAY, got %q", tags["expiration-type"])
 	}
 }

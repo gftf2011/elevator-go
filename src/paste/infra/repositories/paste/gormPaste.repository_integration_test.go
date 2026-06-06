@@ -100,13 +100,8 @@ func newTestPaste(t *testing.T, id uuid.UUID, code string, title string) *domain
 	t.Helper()
 	titleVal := title
 	paste, err := domain.Paste{}.Existing(
-		id,
-		code,
-		testUserID,
-		&titleVal,
-		"pastes/"+code+".txt",
-		pasteEnums.NEVER,
-		domain.PUBLIC,
+		id, code, testUserID, &titleVal,
+		pasteEnums.NEVER, domain.PUBLIC,
 		nil, nil, nil, nil,
 		time.Now(),
 	)
@@ -145,12 +140,11 @@ func TestFindByCode_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) 
 	truncatePastes(t)
 
 	title := "My Paste"
-	bucketPath := "pastes/" + testCode + ".txt"
 	folder := "my-folder"
 	exposure := domain.PRIVATE
 
 	original, err := domain.Paste{}.Existing(
-		testID, testCode, testUserID, &title, bucketPath,
+		testID, testCode, testUserID, &title,
 		pasteEnums.ONE_DAY, exposure,
 		&folder, nil, nil, nil,
 		time.Now(),
@@ -166,7 +160,7 @@ func TestFindByCode_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) 
 
 	found, err := repo.FindByCode(testCode)
 	if err != nil {
-		t.Fatalf("unexpected error on FindById: %v", err)
+		t.Fatalf("unexpected error on FindByCode: %v", err)
 	}
 
 	if found.ID != testID {
@@ -180,9 +174,6 @@ func TestFindByCode_WhenPasteExists_ThenShouldReturnCorrectFields(t *testing.T) 
 	}
 	if found.Title == nil || *found.Title != title {
 		t.Errorf("expected Title %q, got %v", title, found.Title)
-	}
-	if found.BucketPath != bucketPath {
-		t.Errorf("expected BucketPath %q, got %q", bucketPath, found.BucketPath)
 	}
 	if found.ExpirationType != pasteEnums.ONE_DAY {
 		t.Errorf("expected ExpirationType %v, got %v", pasteEnums.ONE_DAY, found.ExpirationType)
@@ -205,7 +196,7 @@ func TestFindByCode_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testi
 	tags := []string{"go", "test", "paste"}
 
 	original, err := domain.Paste{}.Existing(
-		testID, testCode, testUserID, &title, "pastes/"+testCode+".txt",
+		testID, testCode, testUserID, &title,
 		pasteEnums.NEVER, domain.PUBLIC,
 		nil, nil, nil, &tags,
 		time.Now(),
@@ -221,7 +212,7 @@ func TestFindByCode_WhenPasteHasTags_ThenShouldDeserializeTagsCorrectly(t *testi
 
 	found, err := repo.FindByCode(testCode)
 	if err != nil {
-		t.Fatalf("unexpected error on FindById: %v", err)
+		t.Fatalf("unexpected error on FindByCode: %v", err)
 	}
 
 	if found.Tags == nil {
@@ -245,7 +236,7 @@ func TestFindByCode_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *test
 	salt := "random-salt-bytes"
 
 	original, err := domain.Paste{}.Existing(
-		testID, testCode, testUserID, &title, "pastes/"+testCode+".txt",
+		testID, testCode, testUserID, &title,
 		pasteEnums.NEVER, domain.PUBLIC,
 		nil, &hashedPassword, &salt, nil,
 		time.Now(),
@@ -261,7 +252,7 @@ func TestFindByCode_WhenPasteHasPasswordAndSalt_ThenShouldReturnThemAsIs(t *test
 
 	found, err := repo.FindByCode(testCode)
 	if err != nil {
-		t.Fatalf("unexpected error on FindById: %v", err)
+		t.Fatalf("unexpected error on FindByCode: %v", err)
 	}
 
 	if found.Password == nil || *found.Password != hashedPassword {
@@ -284,7 +275,7 @@ func TestFindByCode_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t
 
 	found, err := repo.FindByCode(testCode)
 	if err != nil {
-		t.Fatalf("unexpected error on FindById: %v", err)
+		t.Fatalf("unexpected error on FindByCode: %v", err)
 	}
 
 	if found.Folder != nil {

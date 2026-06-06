@@ -6,16 +6,14 @@ import (
 
 	"github.com/google/uuid"
 
-	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
 type CreateSignedUploadUrlInput struct {
-	UserID         string
-	Expiration     time.Duration
-	ExpirationType pasteEnums.EXPIRATION_TYPE
+	UserID     string
+	Expiration time.Duration
 }
 
 type CreateSignedUploadUrlOutput struct {
@@ -51,7 +49,7 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 
 	code := uc.pasteGateway.GetId()
 
-	signedUrl, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration, input.ExpirationType)
+	signedUrl, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
 	if err != nil {
 		return nil, err
 	}

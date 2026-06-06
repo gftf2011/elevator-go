@@ -60,7 +60,7 @@ func validate(code, userId, title string, password *string) error {
 	return nil
 }
 
-func (Paste) New(code string, userId string, title *string, bucketPath string, expirationType *pasteEnums.EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
+func (Paste) New(code string, userId string, title *string, expirationType *pasteEnums.EXPIRATION_TYPE, exposure EXPOSURE, folder *string, password *string, tags *[]string) (*Paste, error) {
 	createdAt := time.Now()
 	if title == nil {
 		defaultTitle := "UNTITLED"
@@ -99,7 +99,6 @@ func (Paste) New(code string, userId string, title *string, bucketPath string, e
 		Code:           code,
 		UserId:         userId,
 		Title:          title,
-		BucketPath:     bucketPath,
 		CreatedAt:      createdAt,
 		ExpirationType: *expirationType,
 		Exposure:       exposure,
@@ -119,7 +118,6 @@ func (Paste) Existing(
 	code string,
 	userId string,
 	title *string,
-	bucketPath string,
 	expirationType pasteEnums.EXPIRATION_TYPE,
 	exposure EXPOSURE,
 	folder *string,
@@ -142,7 +140,6 @@ func (Paste) Existing(
 		Code:           code,
 		UserId:         userId,
 		Title:          title,
-		BucketPath:     bucketPath,
 		CreatedAt:      createdAt,
 		ExpirationType: expirationType,
 		Exposure:       exposure,
@@ -207,7 +204,6 @@ type Paste struct {
 	Code           string
 	UserId         string
 	Title          *string
-	BucketPath     string
 	CreatedAt      time.Time
 	ExpirationType pasteEnums.EXPIRATION_TYPE
 	Exposure       EXPOSURE

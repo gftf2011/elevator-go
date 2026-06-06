@@ -5,10 +5,12 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 )
@@ -61,7 +63,7 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 	pasteEnums.ONE_YEAR:    "ONE_YEAR",
 }
 
-func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration, expirationType pasteEnums.EXPIRATION_TYPE) (string, string, error) {
+func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
 	key := fmt.Sprintf("paste/%d_%s.txt", time.Now().Unix(), id)
 
 	input := &s3.PutObjectInput{
@@ -69,10 +71,7 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 		Key:             aws.String(key),
 		ContentType:     aws.String("text/plain"),
 		ContentEncoding: aws.String("gzip"),
-	}
-
-	if name, ok := expirationTypeNames[expirationType]; ok {
-		input.Tagging = aws.String(fmt.Sprintf("expiration-type=%s", name))
+		Tagging:         aws.String("status=unlinked"),
 	}
 
 	presigner := s3.NewPresignClient(g.client)
@@ -86,4 +85,27 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 	objectUrl := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", g.bucketName, region, key)
 
 	return req.URL, objectUrl, nil
+}
+
+func (g *S3PasteStorageGateway) UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error {
+	region := g.client.Options().Region
+	prefix := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", g.bucketName, region)
+	key := strings.TrimPrefix(objectUrl, prefix)
+
+	tags := []s3types.Tag{
+		{Key: aws.String("status"), Value: aws.String("linked")},
+	}
+	if name, ok := expirationTypeNames[expirationType]; ok {
+		tags = append(tags, s3types.Tag{
+			Key:   aws.String("expiration-type"),
+			Value: aws.String(name),
+		})
+	}
+
+	_, err := g.client.PutObjectTagging(context.Background(), &s3.PutObjectTaggingInput{
+		Bucket:  aws.String(g.bucketName),
+		Key:     aws.String(key),
+		Tagging: &s3types.Tagging{TagSet: tags},
+	})
+	return err
 }

@@ -27,10 +27,13 @@ func (m *mockPasteStorageGateway) Upload(id string, text string) (string, error)
 	return "", nil
 }
 
-func (m *mockPasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration, expirationType pasteEnums.EXPIRATION_TYPE) (string, string, error) {
+func (m *mockPasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
 	return m.signedUrl, m.objectUrl, m.err
 }
 
+func (m *mockPasteStorageGateway) UpdateObjectTags(_ string, _ pasteEnums.EXPIRATION_TYPE) error {
+	return m.err
+}
 
 func TestCreateSignedUploadUrl_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreateSignedUploadUrlUseCase(
@@ -41,9 +44,8 @@ func TestCreateSignedUploadUrl_WhenUserIsNotFound_ThenShouldReturnError(t *testi
 	)
 
 	_, err := uc.Execute(CreateSignedUploadUrlInput{
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Expiration:     15 * time.Minute,
-		ExpirationType: pasteEnums.NEVER,
+		UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Expiration: 15 * time.Minute,
 	})
 
 	if err == nil {
@@ -68,9 +70,8 @@ func TestCreateSignedUploadUrl_WhenStorageGatewayFails_ThenShouldReturnError(t *
 	)
 
 	_, err := uc.Execute(CreateSignedUploadUrlInput{
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Expiration:     15 * time.Minute,
-		ExpirationType: pasteEnums.ONE_DAY,
+		UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Expiration: 15 * time.Minute,
 	})
 
 	if err == nil {
@@ -98,9 +99,8 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 	)
 
 	_, err := uc.Execute(CreateSignedUploadUrlInput{
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Expiration:     15 * time.Minute,
-		ExpirationType: pasteEnums.ONE_DAY,
+		UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Expiration: 15 * time.Minute,
 	})
 
 	if err == nil {
@@ -131,9 +131,8 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 	)
 
 	output, err := uc.Execute(CreateSignedUploadUrlInput{
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		Expiration:     15 * time.Minute,
-		ExpirationType: pasteEnums.ONE_DAY,
+		UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		Expiration: 15 * time.Minute,
 	})
 
 	if err != nil {

@@ -40,6 +40,12 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 		}
 	}
 
+	if err := db.Exec(`
+		CREATE INDEX IF NOT EXISTS paste_urls_paste_code_idx ON paste_urls (paste_code);
+	`).Error; err != nil {
+		return err
+	}
+
 	return nil
 }
 

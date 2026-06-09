@@ -19,9 +19,11 @@ type mockUserRepository struct {
 	err  error
 }
 
+func (m *mockUserRepository) Save(_ *userDomain.User) error          { return nil }
 func (m *mockUserRepository) FindById(id string) (*userDomain.User, error) {
 	return m.user, m.err
 }
+func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return nil, nil }
 
 type mockMediator struct{}
 

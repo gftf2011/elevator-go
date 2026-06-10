@@ -7,11 +7,14 @@ import (
 	"os"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 )
 
 var testDB *gorm.DB
@@ -95,9 +98,9 @@ func TestSave_WhenPasteUrlIsValid_ThenShouldPersistWithoutError(t *testing.T) {
 
 	repo := NewGormPasteUrlRepository(testDB)
 
-	err := repo.Save(PasteUrl{
-		ID:         testID,
-		PasteCode:  testPasteCode,
+	err := repo.Save(pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse(testID),
+		Code:       testPasteCode,
 		BucketPath: testBucketPath,
 	})
 
@@ -111,17 +114,17 @@ func TestSave_WhenPasteCodeAlreadyExists_ThenShouldReturnError(t *testing.T) {
 
 	repo := NewGormPasteUrlRepository(testDB)
 
-	if err := repo.Save(PasteUrl{
-		ID:         testID,
-		PasteCode:  testPasteCode,
+	if err := repo.Save(pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse(testID),
+		Code:       testPasteCode,
 		BucketPath: testBucketPath,
 	}); err != nil {
 		t.Fatalf("unexpected error on first Save: %v", err)
 	}
 
-	err := repo.Save(PasteUrl{
-		ID:         "00000000-0000-0000-0000-000000000002",
-		PasteCode:  testPasteCode,
+	err := repo.Save(pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse("00000000-0000-0000-0000-000000000002"),
+		Code:       testPasteCode,
 		BucketPath: testBucketPath,
 	})
 	if err == nil {
@@ -129,43 +132,43 @@ func TestSave_WhenPasteCodeAlreadyExists_ThenShouldReturnError(t *testing.T) {
 	}
 }
 
-func TestFindByPasteCode_WhenPasteUrlExists_ThenShouldReturnCorrectFields(t *testing.T) {
+func TestFindByCode_WhenPasteUrlExists_ThenShouldReturnCorrectFields(t *testing.T) {
 	truncatePasteUrls(t)
 
 	repo := NewGormPasteUrlRepository(testDB)
 
-	if err := repo.Save(PasteUrl{
-		ID:         testID,
-		PasteCode:  testPasteCode,
+	if err := repo.Save(pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse(testID),
+		Code:       testPasteCode,
 		BucketPath: testBucketPath,
 	}); err != nil {
 		t.Fatalf("unexpected error on Save: %v", err)
 	}
 
-	found, err := repo.FindByPasteCode(testPasteCode)
+	found, err := repo.FindByCode(testPasteCode)
 	if err != nil {
-		t.Fatalf("unexpected error on FindByPasteCode: %v", err)
+		t.Fatalf("unexpected error on FindByCode: %v", err)
 	}
 	if found == nil {
 		t.Fatal("expected paste url, got nil")
 	}
-	if found.ID != testID {
+	if found.ID != uuid.MustParse(testID) {
 		t.Errorf("expected ID %q, got %q", testID, found.ID)
 	}
-	if found.PasteCode != testPasteCode {
-		t.Errorf("expected PasteCode %q, got %q", testPasteCode, found.PasteCode)
+	if found.Code != testPasteCode {
+		t.Errorf("expected Code %q, got %q", testPasteCode, found.Code)
 	}
 	if found.BucketPath != testBucketPath {
 		t.Errorf("expected BucketPath %q, got %q", testBucketPath, found.BucketPath)
 	}
 }
 
-func TestFindByPasteCode_WhenPasteUrlDoesNotExist_ThenShouldReturnNil(t *testing.T) {
+func TestFindByCode_WhenPasteUrlDoesNotExist_ThenShouldReturnNil(t *testing.T) {
 	truncatePasteUrls(t)
 
 	repo := NewGormPasteUrlRepository(testDB)
 
-	found, err := repo.FindByPasteCode("notExist")
+	found, err := repo.FindByCode("notExist")
 	if err != nil {
 		t.Fatalf("expected nil error for non-existent paste url, got %v", err)
 	}

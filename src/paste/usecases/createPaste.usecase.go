@@ -6,9 +6,9 @@ import (
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
-	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
+	"paste-bin-go/src/paste/usecases/ports"
 )
 
 type CreatePasteInput struct {
@@ -27,26 +27,23 @@ type CreatePasteOutput struct {
 }
 
 type CreatePasteUseCase struct {
-	pasteRepository    pasteRepositories.PasteRepository
-	pasteUrlRepository pasteRepositories.PasteUrlRepository
-	userRepository     userRepositories.UserRepository
-	storageGateway     pasteGateways.PasteStorageGateway
-	mediator           sharedEvents.EventMediator
+	uow            ports.PasteUnitOfWork
+	userRepository userRepositories.UserRepository
+	storageGateway pasteGateways.PasteStorageGateway
+	mediator       sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
-	pasteRepository pasteRepositories.PasteRepository,
-	pasteUrlRepository pasteRepositories.PasteUrlRepository,
+	uow ports.PasteUnitOfWork,
 	userRepository userRepositories.UserRepository,
 	storageGateway pasteGateways.PasteStorageGateway,
 	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
-		pasteRepository:    pasteRepository,
-		pasteUrlRepository: pasteUrlRepository,
-		userRepository:     userRepository,
-		storageGateway:     storageGateway,
-		mediator:           mediator,
+		uow:            uow,
+		userRepository: userRepository,
+		storageGateway: storageGateway,
+		mediator:       mediator,
 	}
 }
 
@@ -55,33 +52,44 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		return nil, errors.New("user not found")
 	}
 
-	pasteUrl, err := uc.pasteUrlRepository.FindByCode(input.Code)
-	if err != nil {
+	var paste *domain.Paste
+	var bucketPath string
+
+	if err := uc.uow.Do(func(uow ports.PasteUnitOfWork) error {
+		pasteUrl, err := uow.PasteUrlRepository().FindByCode(input.Code)
+		if err != nil {
+			return err
+		}
+		if pasteUrl == nil {
+			return errors.New("paste url not found")
+		}
+		bucketPath = pasteUrl.BucketPath
+
+		p, err := domain.Paste{}.New(
+			input.Code,
+			input.UserID,
+			input.Title,
+			&input.ExpirationType,
+			input.Exposure,
+			input.Folder,
+			input.Password,
+			input.Tags,
+		)
+		if err != nil {
+			return err
+		}
+
+		if err := uow.PasteRepository().Save(p); err != nil {
+			return err
+		}
+
+		paste = p
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	if pasteUrl == nil {
-		return nil, errors.New("paste url not found")
-	}
 
-	paste, err := domain.Paste{}.New(
-		input.Code,
-		input.UserID,
-		input.Title,
-		&input.ExpirationType,
-		input.Exposure,
-		input.Folder,
-		input.Password,
-		input.Tags,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := uc.pasteRepository.Save(paste); err != nil {
-		return nil, err
-	}
-
-	if err := uc.storageGateway.UpdateObjectTags(pasteUrl.BucketPath, input.ExpirationType); err != nil {
+	if err := uc.storageGateway.UpdateObjectTags(bucketPath, input.ExpirationType); err != nil {
 		return nil, err
 	}
 

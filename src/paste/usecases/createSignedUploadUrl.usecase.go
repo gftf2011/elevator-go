@@ -8,6 +8,7 @@ import (
 
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
+	"paste-bin-go/src/paste/usecases/ports"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
@@ -22,23 +23,23 @@ type CreateSignedUploadUrlOutput struct {
 }
 
 type CreateSignedUploadUrlUseCase struct {
-	userRepository    userRepositories.UserRepository
-	pasteUrlRepository pasteRepositories.PasteUrlRepository
-	pasteGateway      pasteGateways.PasteGateway
-	storageGateway    pasteGateways.PasteStorageGateway
+	uow            ports.PasteUnitOfWork
+	userRepository userRepositories.UserRepository
+	pasteGateway   pasteGateways.PasteGateway
+	storageGateway pasteGateways.PasteStorageGateway
 }
 
 func NewCreateSignedUploadUrlUseCase(
+	uow ports.PasteUnitOfWork,
 	userRepository userRepositories.UserRepository,
-	pasteUrlRepository pasteRepositories.PasteUrlRepository,
 	pasteGateway pasteGateways.PasteGateway,
 	storageGateway pasteGateways.PasteStorageGateway,
 ) *CreateSignedUploadUrlUseCase {
 	return &CreateSignedUploadUrlUseCase{
-		userRepository:    userRepository,
-		pasteUrlRepository: pasteUrlRepository,
-		pasteGateway:      pasteGateway,
-		storageGateway:    storageGateway,
+		uow:            uow,
+		userRepository: userRepository,
+		pasteGateway:   pasteGateway,
+		storageGateway: storageGateway,
 	}
 }
 
@@ -54,10 +55,12 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 		return nil, err
 	}
 
-	if err := uc.pasteUrlRepository.Save(pasteRepositories.PasteUrl{
-		ID:         uuid.New(),
-		Code:       code,
-		BucketPath: objectUrl,
+	if err := uc.uow.Do(func(uow ports.PasteUnitOfWork) error {
+		return uow.PasteUrlRepository().Save(pasteRepositories.PasteUrl{
+			ID:         uuid.New(),
+			Code:       code,
+			BucketPath: objectUrl,
+		})
 	}); err != nil {
 		return nil, err
 	}

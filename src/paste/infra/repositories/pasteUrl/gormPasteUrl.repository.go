@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 )
 
 type pasteUrlModel struct {
@@ -49,12 +52,6 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 	return nil
 }
 
-type PasteUrl struct {
-	ID         string
-	PasteCode  string
-	BucketPath string
-}
-
 type GormPasteUrlRepository struct {
 	db *gorm.DB
 }
@@ -63,15 +60,15 @@ func NewGormPasteUrlRepository(db *gorm.DB) *GormPasteUrlRepository {
 	return &GormPasteUrlRepository{db: db}
 }
 
-func (r *GormPasteUrlRepository) Save(pasteUrl PasteUrl) error {
+func (r *GormPasteUrlRepository) Save(pasteUrl pasteRepositories.PasteUrl) error {
 	return r.db.Create(&pasteUrlModel{
-		ID:         pasteUrl.ID,
-		PasteCode:  pasteUrl.PasteCode,
+		ID:         pasteUrl.ID.String(),
+		PasteCode:  pasteUrl.Code,
 		BucketPath: pasteUrl.BucketPath,
 	}).Error
 }
 
-func (r *GormPasteUrlRepository) FindByPasteCode(pasteCode string) (*PasteUrl, error) {
+func (r *GormPasteUrlRepository) FindByCode(pasteCode string) (*pasteRepositories.PasteUrl, error) {
 	var model pasteUrlModel
 	err := r.db.Where("paste_code = ?", pasteCode).First(&model).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -80,9 +77,13 @@ func (r *GormPasteUrlRepository) FindByPasteCode(pasteCode string) (*PasteUrl, e
 	if err != nil {
 		return nil, err
 	}
-	return &PasteUrl{
-		ID:         model.ID,
-		PasteCode:  model.PasteCode,
+	id, err := uuid.Parse(model.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &pasteRepositories.PasteUrl{
+		ID:         id,
+		Code:       model.PasteCode,
 		BucketPath: model.BucketPath,
 	}, nil
 }

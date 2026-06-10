@@ -7,8 +7,7 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
-	userRepositories "paste-bin-go/src/user/domain/repositories"
-	"paste-bin-go/src/paste/usecases/ports"
+	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
 type CreatePasteInput struct {
@@ -27,35 +26,36 @@ type CreatePasteOutput struct {
 }
 
 type CreatePasteUseCase struct {
-	uow            ports.PasteUnitOfWork
-	userRepository userRepositories.UserRepository
+	uow            sharedPorts.UnitOfWork
 	storageGateway pasteGateways.PasteStorageGateway
 	mediator       sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
-	uow ports.PasteUnitOfWork,
-	userRepository userRepositories.UserRepository,
+	uow sharedPorts.UnitOfWork,
 	storageGateway pasteGateways.PasteStorageGateway,
 	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
 		uow:            uow,
-		userRepository: userRepository,
 		storageGateway: storageGateway,
 		mediator:       mediator,
 	}
 }
 
 func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutput, error) {
-	if _, err := uc.userRepository.FindById(input.UserID); err != nil {
-		return nil, errors.New("user not found")
-	}
-
 	var paste *domain.Paste
 	var bucketPath string
 
-	if err := uc.uow.Do(func(uow ports.PasteUnitOfWork) error {
+	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
+		user, err := uow.UserRepository().FindById(input.UserID)
+		if err != nil {
+			return err
+		}
+		if user == nil {
+			return errors.New("user not found")
+		}
+
 		pasteUrl, err := uow.PasteUrlRepository().FindByCode(input.Code)
 		if err != nil {
 			return err

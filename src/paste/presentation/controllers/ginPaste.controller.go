@@ -10,9 +10,8 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	"paste-bin-go/src/paste/usecases"
-	"paste-bin-go/src/paste/usecases/ports"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
-	userRepositories "paste-bin-go/src/user/domain/repositories"
+	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
 type PasteController struct {
@@ -21,18 +20,17 @@ type PasteController struct {
 }
 
 func NewPasteController(
-	uow ports.PasteUnitOfWork,
-	userRepository userRepositories.UserRepository,
+	uow sharedPorts.UnitOfWork,
 	pasteGateway pasteGateways.PasteGateway,
 	storageGateway pasteGateways.PasteStorageGateway,
 	mediator sharedEvents.EventMediator,
 ) *PasteController {
 	return &PasteController{
 		createPasteUseCase: usecases.NewCreatePasteUseCase(
-			uow, userRepository, storageGateway, mediator,
+			uow, storageGateway, mediator,
 		),
 		createSignedUploadUrlUseCase: usecases.NewCreateSignedUploadUrlUseCase(
-			uow, userRepository, pasteGateway, storageGateway,
+			uow, pasteGateway, storageGateway,
 		),
 	}
 }

@@ -8,8 +8,7 @@ import (
 
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
-	"paste-bin-go/src/paste/usecases/ports"
-	userRepositories "paste-bin-go/src/user/domain/repositories"
+	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
 type CreateSignedUploadUrlInput struct {
@@ -23,31 +22,24 @@ type CreateSignedUploadUrlOutput struct {
 }
 
 type CreateSignedUploadUrlUseCase struct {
-	uow            ports.PasteUnitOfWork
-	userRepository userRepositories.UserRepository
+	uow            sharedPorts.UnitOfWork
 	pasteGateway   pasteGateways.PasteGateway
 	storageGateway pasteGateways.PasteStorageGateway
 }
 
 func NewCreateSignedUploadUrlUseCase(
-	uow ports.PasteUnitOfWork,
-	userRepository userRepositories.UserRepository,
+	uow sharedPorts.UnitOfWork,
 	pasteGateway pasteGateways.PasteGateway,
 	storageGateway pasteGateways.PasteStorageGateway,
 ) *CreateSignedUploadUrlUseCase {
 	return &CreateSignedUploadUrlUseCase{
 		uow:            uow,
-		userRepository: userRepository,
 		pasteGateway:   pasteGateway,
 		storageGateway: storageGateway,
 	}
 }
 
 func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput) (*CreateSignedUploadUrlOutput, error) {
-	if _, err := uc.userRepository.FindById(input.UserID); err != nil {
-		return nil, errors.New("user not found")
-	}
-
 	code := uc.pasteGateway.GetId()
 
 	signedUrl, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
@@ -55,7 +47,15 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 		return nil, err
 	}
 
-	if err := uc.uow.Do(func(uow ports.PasteUnitOfWork) error {
+	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
+		user, err := uow.UserRepository().FindById(input.UserID)
+		if err != nil {
+			return err
+		}
+		if user == nil {
+			return errors.New("user not found")
+		}
+
 		return uow.PasteUrlRepository().Save(pasteRepositories.PasteUrl{
 			ID:         uuid.New(),
 			Code:       code,

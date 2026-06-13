@@ -5,7 +5,7 @@ import (
 
 	"paste-bin-go/src/user/domain"
 	userGateways "paste-bin-go/src/user/domain/gateways"
-	userRepositories "paste-bin-go/src/user/domain/repositories"
+	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
 type SignUpInput struct {
@@ -19,35 +19,44 @@ type SignUpOutput struct {
 }
 
 type SignUpUseCase struct {
-	userRepository userRepositories.UserRepository
-	tokenGateway   userGateways.TokenGateway
+	uow          sharedPorts.UnitOfWork
+	tokenGateway userGateways.TokenGateway
 }
 
 func NewSignUpUseCase(
-	userRepository userRepositories.UserRepository,
+	uow sharedPorts.UnitOfWork,
 	tokenGateway userGateways.TokenGateway,
 ) *SignUpUseCase {
 	return &SignUpUseCase{
-		userRepository: userRepository,
-		tokenGateway:   tokenGateway,
+		uow:          uow,
+		tokenGateway: tokenGateway,
 	}
 }
 
 func (uc *SignUpUseCase) Execute(input SignUpInput) (*SignUpOutput, error) {
-	existing, err := uc.userRepository.FindByEmail(input.Email)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
-		return nil, errors.New("email already in use")
-	}
+	var user *domain.User
 
-	user, err := domain.User{}.New(input.Nickname, input.Email, input.Password)
-	if err != nil {
-		return nil, err
-	}
+	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
+		existing, err := uow.UserRepository().FindByEmail(input.Email)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			return errors.New("email already in use")
+		}
 
-	if err := uc.userRepository.Save(user); err != nil {
+		u, err := domain.User{}.New(input.Nickname, input.Email, input.Password)
+		if err != nil {
+			return err
+		}
+
+		if err := uow.UserRepository().Save(u); err != nil {
+			return err
+		}
+
+		user = u
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 

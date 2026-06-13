@@ -1,0 +1,487 @@
+package controllers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	pasteDomain "paste-bin-go/src/paste/domain"
+	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
+	infraPasteGw "paste-bin-go/src/paste/infra/gateways/paste"
+	infraPasteStorage "paste-bin-go/src/paste/infra/gateways/pasteStorage"
+	infraPasteRepo "paste-bin-go/src/paste/infra/repositories/paste"
+	infraPasteUrlRepo "paste-bin-go/src/paste/infra/repositories/pasteUrl"
+	sharedMediator "paste-bin-go/src/shared/infra/mediator"
+	sharedUow "paste-bin-go/src/shared/infra/uow"
+	userDomain "paste-bin-go/src/user/domain"
+	infraUserRepo "paste-bin-go/src/user/infra/repositories/user"
+)
+
+const (
+	e2eUserID  = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+	testBucket = "test-paste-bucket"
+	testRegion = "us-east-1"
+)
+
+var (
+	testDB     *gorm.DB
+	testRedis  *redis.Client
+	testS3     *s3.Client
+	testRouter *gin.Engine
+)
+
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	flag.Parse()
+	if testing.Short() {
+		os.Exit(m.Run())
+	}
+
+	ctx := context.Background()
+
+	// --- Postgres ---
+	pgContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "postgres:18",
+			ExposedPorts: []string{"5432/tcp"},
+			Env: map[string]string{
+				"POSTGRES_USER":     "test",
+				"POSTGRES_PASSWORD": "test",
+				"POSTGRES_DB":       "testdb",
+			},
+			WaitingFor: wait.ForListeningPort("5432/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start postgres: %v", err))
+	}
+	defer pgContainer.Terminate(ctx)
+
+	pgHost, _ := pgContainer.Host(ctx)
+	pgPort, _ := pgContainer.MappedPort(ctx, "5432")
+
+	testDB, err = gorm.Open(postgres.Open(fmt.Sprintf(
+		"host=%s port=%s user=test password=test dbname=testdb sslmode=disable",
+		pgHost, pgPort.Port(),
+	)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		panic(fmt.Sprintf("failed to connect to postgres: %v", err))
+	}
+
+	for _, migrate := range []func(*gorm.DB) error{
+		infraUserRepo.MigrateUserTable,
+		infraPasteUrlRepo.MigratePasteUrlTable,
+		infraPasteRepo.MigratePasteTable,
+	} {
+		if err := migrate(testDB); err != nil {
+			panic(fmt.Sprintf("migration failed: %v", err))
+		}
+	}
+
+	// --- Redis ---
+	redisContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "redis:7",
+			ExposedPorts: []string{"6379/tcp"},
+			WaitingFor:   wait.ForListeningPort("6379/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start redis: %v", err))
+	}
+	defer redisContainer.Terminate(ctx)
+
+	redisHost, _ := redisContainer.Host(ctx)
+	redisPort, _ := redisContainer.MappedPort(ctx, "6379")
+
+	testRedis = redis.NewClient(&redis.Options{
+		Addr: fmt.Sprintf("%s:%s", redisHost, redisPort.Port()),
+	})
+
+	// seed paste IDs so the pool can serve them during tests
+	ids := make([]any, 20)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("testCode%02d", i)
+	}
+	if err := testRedis.RPush(ctx, "paste:ids", ids...).Err(); err != nil {
+		panic(fmt.Sprintf("failed to seed redis: %v", err))
+	}
+
+	// --- MinIO ---
+	minioContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "minio/minio:latest",
+			ExposedPorts: []string{"9000/tcp"},
+			Env: map[string]string{
+				"MINIO_ROOT_USER":     "minioadmin",
+				"MINIO_ROOT_PASSWORD": "minioadmin",
+			},
+			Cmd:        []string{"server", "/data"},
+			WaitingFor: wait.ForHTTP("/minio/health/live").WithPort("9000/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start minio: %v", err))
+	}
+	defer minioContainer.Terminate(ctx)
+
+	minioHost, _ := minioContainer.Host(ctx)
+	minioPort, _ := minioContainer.MappedPort(ctx, "9000")
+
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion(testRegion),
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
+		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())),
+	)
+	if err != nil {
+		panic(fmt.Sprintf("failed to load aws config: %v", err))
+	}
+
+	testS3 = s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+	})
+
+	if _, err := testS3.CreateBucket(ctx, &s3.CreateBucketInput{
+		Bucket: aws.String(testBucket),
+	}); err != nil {
+		panic(fmt.Sprintf("failed to create bucket: %v", err))
+	}
+
+	testRouter = buildTestRouter()
+
+	os.Exit(m.Run())
+}
+
+func buildTestRouter() *gin.Engine {
+	ctrl := NewPasteController(
+		sharedUow.NewGormUnitOfWork(testDB),
+		infraPasteGw.NewRedisPasteGateway(testRedis),
+		infraPasteStorage.NewS3PasteStorageGateway(testS3, testBucket),
+		sharedMediator.NewInMemoryMediator(),
+	)
+	router := gin.New()
+	ctrl.RegisterRoutes(router.Group("/api"), injectUserID(e2eUserID))
+	return router
+}
+
+// --- helpers ---
+
+func injectUserID(id string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ctx.Set("userID", id)
+		ctx.Next()
+	}
+}
+
+func skipIfShort(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping e2e test")
+	}
+}
+
+func doRequest(method, path string, body any) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if body != nil {
+		json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	testRouter.ServeHTTP(w, req)
+	return w
+}
+
+func decodeBody(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var result map[string]any
+	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode response body: %v", err)
+	}
+	return result
+}
+
+func truncateAll(t *testing.T) {
+	t.Helper()
+	for _, table := range []string{"users", "paste_urls", "pastes"} {
+		if err := testDB.Exec(fmt.Sprintf("TRUNCATE TABLE %s", table)).Error; err != nil {
+			t.Fatalf("failed to truncate %s: %v", table, err)
+		}
+	}
+}
+
+func seedUser(t *testing.T) {
+	t.Helper()
+	user, err := userDomain.User{}.Existing(
+		e2eUserID, "johnny", "johnny@example.com",
+		"fakehash", "fakesalt", time.Now(),
+	)
+	if err != nil {
+		t.Fatalf("failed to build user: %v", err)
+	}
+	if err := infraUserRepo.NewGormUserRepository(testDB).Save(user); err != nil {
+		t.Fatalf("failed to seed user: %v", err)
+	}
+}
+
+// seedPasteUrlWithObject uploads a real object to MinIO and inserts the corresponding
+// paste_url record so that CreatePaste can find it and tag it.
+func seedPasteUrlWithObject(t *testing.T, code string) {
+	t.Helper()
+	key := fmt.Sprintf("paste/preseeded_%s.txt", code)
+
+	if _, err := testS3.PutObject(context.Background(), &s3.PutObjectInput{
+		Bucket:      aws.String(testBucket),
+		Key:         aws.String(key),
+		Body:        bytes.NewReader([]byte("hello")),
+		ContentType: aws.String("text/plain"),
+	}); err != nil {
+		t.Fatalf("failed to upload object to minio: %v", err)
+	}
+
+	objectUrl := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", testBucket, testRegion, key)
+
+	err := infraPasteUrlRepo.NewGormPasteUrlRepository(testDB).Save(pasteRepositories.PasteUrl{
+		ID:         uuid.New(),
+		Code:       code,
+		BucketPath: objectUrl,
+	})
+	if err != nil {
+		t.Fatalf("failed to seed paste url: %v", err)
+	}
+}
+
+// --- CreateSignedUploadUrl ---
+
+func TestCreateSignedUploadUrl_WhenBodyIsMissing_ThenShouldReturn400(t *testing.T) {
+	skipIfShort(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", nil)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}
+
+func TestCreateSignedUploadUrl_WhenExpirationSecondsIsZero_ThenShouldReturn400(t *testing.T) {
+	skipIfShort(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
+		"expiration_seconds": 0,
+	})
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}
+
+func TestCreateSignedUploadUrl_WhenUserNotFound_ThenShouldReturn404(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
+		"expiration_seconds": 60,
+	})
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["error"] != "user not found" {
+		t.Errorf("expected error %q, got %v", "user not found", body["error"])
+	}
+}
+
+func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSignedUrl(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
+		"expiration_seconds": 900,
+	})
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("expected status %d, got %d", http.StatusCreated, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["code"] == "" || body["code"] == nil {
+		t.Error("expected non-empty code in response")
+	}
+	if body["signed_url"] == "" || body["signed_url"] == nil {
+		t.Error("expected non-empty signed_url in response")
+	}
+}
+
+// --- CreatePaste ---
+
+func TestCreatePaste_WhenBodyIsMissing_ThenShouldReturn400(t *testing.T) {
+	skipIfShort(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", nil)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}
+
+func TestCreatePaste_WhenCodeIsMissing_ThenShouldReturn400(t *testing.T) {
+	skipIfShort(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"exposure": pasteDomain.PUBLIC,
+	})
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}
+
+func TestCreatePaste_WhenUserNotFound_ThenShouldReturn404(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code": "aB3x9Z1q",
+	})
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["error"] != "user not found" {
+		t.Errorf("expected error %q, got %v", "user not found", body["error"])
+	}
+}
+
+func TestCreatePaste_WhenPasteUrlNotFound_ThenShouldReturn404(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code": "nonexistent",
+	})
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["error"] != "paste url not found" {
+		t.Errorf("expected error %q, got %v", "paste url not found", body["error"])
+	}
+}
+
+func TestCreatePaste_WhenTitleIsInvalid_ThenShouldReturn422(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+	seedPasteUrlWithObject(t, "aB3x9Z1q")
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code":  "aB3x9Z1q",
+		"title": "",
+	})
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("expected status %d, got %d", http.StatusUnprocessableEntity, w.Code)
+	}
+}
+
+func TestCreatePaste_WhenSuccessfulWithMinimalParams_ThenShouldReturn201(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+	seedPasteUrlWithObject(t, "aB3x9Z1q")
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code":            "aB3x9Z1q",
+		"expiration_type": pasteEnums.NEVER,
+		"exposure":        pasteDomain.PUBLIC,
+	})
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("expected status %d, got %d", http.StatusCreated, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["Code"] != "aB3x9Z1q" {
+		t.Errorf("expected Code %q, got %v", "aB3x9Z1q", body["Code"])
+	}
+	if body["UserId"] != e2eUserID {
+		t.Errorf("expected UserId %q, got %v", e2eUserID, body["UserId"])
+	}
+	if body["Title"] != "UNTITLED" {
+		t.Errorf("expected default Title %q, got %v", "UNTITLED", body["Title"])
+	}
+	if body["Folder"] != nil {
+		t.Errorf("expected Folder nil, got %v", body["Folder"])
+	}
+	if body["Password"] != nil {
+		t.Errorf("expected Password nil, got %v", body["Password"])
+	}
+	if body["Tags"] != nil {
+		t.Errorf("expected Tags nil, got %v", body["Tags"])
+	}
+}
+
+func TestCreatePaste_WhenSuccessfulWithFullParams_ThenShouldReturn201(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+	seedPasteUrlWithObject(t, "aB3x9Z1q")
+
+	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code":            "aB3x9Z1q",
+		"title":           "My Paste",
+		"expiration_type": pasteEnums.ONE_DAY,
+		"exposure":        pasteDomain.PRIVATE,
+		"folder":          "my-folder",
+		"password":        "Secret@123",
+		"tags":            []string{"go", "test"},
+	})
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("expected status %d, got %d", http.StatusCreated, w.Code)
+	}
+	body := decodeBody(t, w)
+	if body["Code"] != "aB3x9Z1q" {
+		t.Errorf("expected Code %q, got %v", "aB3x9Z1q", body["Code"])
+	}
+	if body["Title"] != "My Paste" {
+		t.Errorf("expected Title %q, got %v", "My Paste", body["Title"])
+	}
+	if body["Folder"] != "my-folder" {
+		t.Errorf("expected Folder %q, got %v", "my-folder", body["Folder"])
+	}
+	if body["Password"] == nil {
+		t.Error("expected Password to be set, got nil")
+	}
+	tags, ok := body["Tags"].([]any)
+	if !ok || len(tags) != 2 {
+		t.Errorf("expected 2 tags, got %v", body["Tags"])
+	}
+}

@@ -1,4 +1,4 @@
-.PHONY: test test-unit test-integration test-verbose test-coverage
+.PHONY: test test-unit test-integration test-e2e test-verbose test-coverage
 
 test:
 	go test ./...
@@ -8,6 +8,9 @@ test-unit:
 
 test-integration:
 	go test -v -timeout 120s $(shell find . -name '*_integration_test.go' -exec dirname {} \; | sort -u | xargs go list)
+
+test-e2e:
+	go test -v -timeout 120s $(shell find . -name '*_e2e_test.go' -exec dirname {} \; | sort -u | xargs go list)
 
 test-verbose:
 	go test -v ./...

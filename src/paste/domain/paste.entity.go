@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,7 +91,7 @@ func (Paste) New(code string, userId string, title *string, expirationType *past
 		}
 
 		hashedPassword = &hash
-		saltStr := string(saltBytes)
+		saltStr := hex.EncodeToString(saltBytes)
 		salt = &saltStr
 	}
 
@@ -192,7 +193,12 @@ func (p *Paste) VerifyPassword(password string) bool {
 		return false
 	}
 
-	mac := hmac.New(sha256.New, []byte(*p.Salt))
+	saltBytes, err := hex.DecodeString(*p.Salt)
+	if err != nil {
+		return false
+	}
+
+	mac := hmac.New(sha256.New, saltBytes)
 	mac.Write([]byte(password))
 	hmacPassword := mac.Sum(nil)
 

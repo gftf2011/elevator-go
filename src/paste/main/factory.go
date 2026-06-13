@@ -1,0 +1,25 @@
+package pastemain
+
+import (
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/redis/go-redis/v9"
+
+	infraPasteGateway "paste-bin-go/src/paste/infra/gateways/paste"
+	infraPasteStorage "paste-bin-go/src/paste/infra/gateways/pasteStorage"
+	pasteControllers "paste-bin-go/src/paste/presentation/controllers"
+	sharedEvents "paste-bin-go/src/shared/domain/events"
+	sharedPorts "paste-bin-go/src/shared/usecases/ports"
+)
+
+func NewController(
+	uow sharedPorts.UnitOfWork,
+	redisClient *redis.Client,
+	s3Client *s3.Client,
+	bucketName string,
+	mediator sharedEvents.EventMediator,
+) *pasteControllers.PasteController {
+	pasteGateway := infraPasteGateway.NewRedisPasteGateway(redisClient)
+	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, bucketName)
+
+	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway, mediator)
+}

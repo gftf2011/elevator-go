@@ -100,9 +100,10 @@ func (c *PasteController) CreatePaste(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, output.Paste)
 }
 
-func (c *PasteController) RegisterRoutes(router *gin.RouterGroup) {
-	router.POST("/upload-url", c.CreateSignedUploadUrl)
-	router.POST("", c.CreatePaste)
+func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, middlewares ...gin.HandlerFunc) {
+	v1 := router.Group("/v1/paste", middlewares...)
+	v1.POST("create/upload-url", c.CreateSignedUploadUrl)
+	v1.POST("create", c.CreatePaste)
 }
 
 var notFoundMessages = map[string]bool{

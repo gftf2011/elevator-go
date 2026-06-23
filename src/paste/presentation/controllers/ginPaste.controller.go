@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	"paste-bin-go/src/paste/usecases"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -106,15 +108,20 @@ func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, middlewares ..
 	v1.POST("create", c.CreatePaste)
 }
 
-var notFoundMessages = map[string]bool{
-	"user not found":      true,
-	"paste url not found": true,
+var statusMap = map[sharedErrors.Code]int{
+	sharedErrors.Conflict:     http.StatusConflict,
+	sharedErrors.NotFound:     http.StatusNotFound,
+	sharedErrors.Unauthorized: http.StatusUnauthorized,
+	sharedErrors.Validation:   http.StatusUnprocessableEntity,
 }
 
 func writeUseCaseError(ctx *gin.Context, err error) {
-	if notFoundMessages[err.Error()] {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
+	var ucErr *sharedErrors.UseCaseError
+	if errors.As(err, &ucErr) {
+		if status, ok := statusMap[ucErr.Code]; ok {
+			ctx.JSON(status, gin.H{"error": ucErr.Message})
+			return
+		}
 	}
 	ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 }

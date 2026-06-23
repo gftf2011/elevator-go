@@ -7,6 +7,7 @@ import (
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 )
 
 type mockPasteGateway struct {
@@ -48,8 +49,12 @@ func TestCreateSignedUploadUrl_WhenUserIsNotFound_ThenShouldReturnError(t *testi
 	if err == nil {
 		t.Fatal("expected error when user is not found, got nil")
 	}
-	if err.Error() != "user not found" {
-		t.Errorf("expected error %q, got %q", "user not found", err.Error())
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.NotFound {
+		t.Errorf("expected error code NotFound, got %d", ucErr.Code)
 	}
 }
 

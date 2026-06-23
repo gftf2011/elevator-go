@@ -1,13 +1,13 @@
 package usecases
 
 import (
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
 
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -53,7 +53,7 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 			return err
 		}
 		if user == nil {
-			return errors.New("user not found")
+			return sharedErrors.New(sharedErrors.NotFound, "user not found")
 		}
 
 		return uow.PasteUrlRepository().Save(pasteRepositories.PasteUrl{

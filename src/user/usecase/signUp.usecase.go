@@ -1,10 +1,9 @@
 package usecase
 
 import (
-	"errors"
-
 	"paste-bin-go/src/user/domain"
 	userGateways "paste-bin-go/src/user/domain/gateways"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -42,7 +41,7 @@ func (uc *SignUpUseCase) Execute(input SignUpInput) (*SignUpOutput, error) {
 			return err
 		}
 		if existing != nil {
-			return errors.New("email already in use")
+			return sharedErrors.New(sharedErrors.Conflict, "email already in use")
 		}
 
 		u, err := domain.User{}.New(input.Nickname, input.Email, input.Password)

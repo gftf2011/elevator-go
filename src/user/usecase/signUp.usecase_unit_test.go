@@ -4,37 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
-	sharedPorts "paste-bin-go/src/shared/usecases/ports"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	userDomain "paste-bin-go/src/user/domain"
-	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
-
-type mockUserRepository struct {
-	existing *userDomain.User
-	findErr  error
-	saveErr  error
-}
-
-func (m *mockUserRepository) Save(_ *userDomain.User) error                  { return m.saveErr }
-func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)    { return nil, nil }
-func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return m.existing, m.findErr }
-
-type mockTokenGateway struct {
-	token string
-	err   error
-}
-
-func (m *mockTokenGateway) Generate(_ *userDomain.User) (string, error) { return m.token, m.err }
-
-type mockUnitOfWork struct {
-	userRepo *mockUserRepository
-}
-
-func (m *mockUnitOfWork) PasteRepository() pasteRepositories.PasteRepository    { return nil }
-func (m *mockUnitOfWork) PasteUrlRepository() pasteRepositories.PasteUrlRepository { return nil }
-func (m *mockUnitOfWork) UserRepository() userRepositories.UserRepository        { return m.userRepo }
-func (m *mockUnitOfWork) Do(fn func(sharedPorts.UnitOfWork) error) error         { return fn(m) }
 
 const (
 	validNickname = "johndoe"
@@ -59,8 +31,12 @@ func TestSignUp_WhenEmailAlreadyInUse_ThenShouldReturnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when email already in use, got nil")
 	}
-	if err.Error() != "email already in use" {
-		t.Errorf("expected error %q, got %q", "email already in use", err.Error())
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.Conflict {
+		t.Errorf("expected error code Conflict, got %d", ucErr.Code)
 	}
 }
 

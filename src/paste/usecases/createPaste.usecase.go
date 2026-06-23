@@ -1,12 +1,11 @@
 package usecases
 
 import (
-	"errors"
-
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -53,7 +52,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 			return err
 		}
 		if user == nil {
-			return errors.New("user not found")
+			return sharedErrors.New(sharedErrors.NotFound, "user not found")
 		}
 
 		pasteUrl, err := uow.PasteUrlRepository().FindByCode(input.Code)
@@ -61,7 +60,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 			return err
 		}
 		if pasteUrl == nil {
-			return errors.New("paste url not found")
+			return sharedErrors.New(sharedErrors.NotFound, "paste url not found")
 		}
 		bucketPath = pasteUrl.BucketPath
 

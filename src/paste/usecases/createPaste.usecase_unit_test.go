@@ -11,6 +11,7 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
+	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 	userDomain "paste-bin-go/src/user/domain"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
@@ -93,8 +94,12 @@ func TestCreatePaste_WhenUserIsNotFound_ThenShouldReturnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when user is not found, got nil")
 	}
-	if err.Error() != "user not found" {
-		t.Errorf("expected error %q, got %q", "user not found", err.Error())
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.NotFound {
+		t.Errorf("expected error code NotFound, got %d", ucErr.Code)
 	}
 }
 
@@ -115,8 +120,12 @@ func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) 
 	if err == nil {
 		t.Fatal("expected error when paste url is not found, got nil")
 	}
-	if err.Error() != "paste url not found" {
-		t.Errorf("expected error %q, got %q", "paste url not found", err.Error())
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.NotFound {
+		t.Errorf("expected error code NotFound, got %d", ucErr.Code)
 	}
 }
 

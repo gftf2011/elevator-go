@@ -1,19 +1,14 @@
 package usermain
 
 import (
-	"time"
-
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
-	infraTokenGateway "paste-bin-go/src/user/infra/gateways/token"
+	userGateways "paste-bin-go/src/user/domain/gateways"
 	userControllers "paste-bin-go/src/user/presentation/controllers"
 )
 
 func NewController(
 	uow sharedPorts.UnitOfWork,
-	jwtSecret string,
-	jwtExpiration time.Duration,
+	tokenGateway userGateways.TokenGateway,
 ) *userControllers.UserController {
-	tokenGateway := infraTokenGateway.NewJWTGateway(jwtSecret, jwtExpiration)
-
 	return userControllers.NewUserController(uow, tokenGateway)
 }

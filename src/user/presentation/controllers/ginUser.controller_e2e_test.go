@@ -27,7 +27,9 @@ import (
 )
 
 const (
-	testJWTSecret = "test-secret-key"
+	testJWTSecret   = "test-secret-key"
+	testJWTIssuer   = "test-issuer"
+	testJWTAudience = "test-audience"
 )
 
 var (
@@ -90,7 +92,7 @@ func TestMain(m *testing.M) {
 
 func buildTestRouter() *gin.Engine {
 	uow := sharedUow.NewGormUnitOfWork(testDB)
-	tokenGateway := infraTokenGateway.NewJWTGateway(testJWTSecret, 24*time.Hour)
+	tokenGateway := infraTokenGateway.NewJWTGateway(testJWTSecret, 24*time.Hour, testJWTIssuer, testJWTAudience)
 
 	ctrl := NewUserController(uow, tokenGateway)
 	router := gin.New()

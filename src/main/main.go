@@ -17,6 +17,7 @@ import (
 	sharedMediator "paste-bin-go/src/shared/infra/mediator"
 	sharedUow "paste-bin-go/src/shared/infra/uow"
 	sharedMiddleware "paste-bin-go/src/shared/presentation/middleware"
+	infraTokenGateway "paste-bin-go/src/user/infra/gateways/token"
 )
 
 func main() {
@@ -33,16 +34,20 @@ func main() {
 	mediator := sharedMediator.NewInMemoryMediator()
 
 	jwtSecret := mustEnv("JWT_SECRET")
+	jwtIssuer := mustEnv("JWT_ISSUER")
+	jwtAudience := mustEnv("JWT_AUDIENCE")
 	jwtExpiration := time.Duration(envInt("JWT_EXPIRATION_HOURS", 24)) * time.Hour
 
-	userCtrl := mainUser.NewController(uow, jwtSecret, jwtExpiration)
+	tokenGateway := infraTokenGateway.NewJWTGateway(jwtSecret, jwtExpiration, jwtIssuer, jwtAudience)
+
+	userCtrl := mainUser.NewController(uow, tokenGateway)
 	pasteCtrl := mainPaste.NewController(uow, db.Redis.Client, s3Client, mustEnv("S3_BUCKET"), mediator)
 
 	router := gin.Default()
 	api := router.Group("/api")
 
 	userCtrl.RegisterRoutes(api)
-	pasteCtrl.RegisterRoutes(api, sharedMiddleware.Auth(jwtSecret))
+	pasteCtrl.RegisterRoutes(api, sharedMiddleware.Auth(tokenGateway))
 
 	port := getEnv("PORT", "8080")
 	log.Printf("server listening on :%s", port)

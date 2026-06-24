@@ -4,6 +4,7 @@ import (
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 	userDomain "paste-bin-go/src/user/domain"
+	userGateways "paste-bin-go/src/user/domain/gateways"
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
@@ -22,7 +23,8 @@ type mockTokenGateway struct {
 	err   error
 }
 
-func (m *mockTokenGateway) Generate(_ *userDomain.User) (string, error) { return m.token, m.err }
+func (m *mockTokenGateway) Generate(_ *userDomain.User) (string, error)  { return m.token, m.err }
+func (m *mockTokenGateway) Verify(_ string) (*userGateways.TokenClaims, error) { return nil, nil }
 
 type mockUnitOfWork struct {
 	userRepo *mockUserRepository

@@ -17,11 +17,13 @@ func NewController(
 	uow sharedPorts.UnitOfWork,
 	redisClient *redis.Client,
 	s3Client *s3.Client,
+	s3PresignClient *s3.PresignClient,
 	bucketName string,
+	internalEndpoint string,
 	mediator sharedEvents.EventMediator,
 ) *pasteControllers.PasteController {
 	pasteGateway := infraPasteGateway.NewRedisPasteGateway(redisClient)
-	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, bucketName)
+	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, s3PresignClient, bucketName, internalEndpoint)
 
 	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway, mediator)
 }

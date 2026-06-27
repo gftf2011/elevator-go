@@ -14,6 +14,7 @@ type RedisDatabase struct {
 type RedisDatabaseOptions struct {
 	Host     string
 	Port     string
+	Username string
 	Password string
 	DB       int
 }
@@ -21,6 +22,7 @@ type RedisDatabaseOptions struct {
 func NewRedisDatabase(opts RedisDatabaseOptions) (*RedisDatabase, error) {
 	client := redis.NewClient(&redis.Options{
 		Addr:     fmt.Sprintf("%s:%s", opts.Host, opts.Port),
+		Username: opts.Username,
 		Password: opts.Password,
 		DB:       opts.DB,
 	})

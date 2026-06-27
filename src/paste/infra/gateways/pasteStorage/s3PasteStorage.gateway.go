@@ -16,12 +16,19 @@ import (
 )
 
 type S3PasteStorageGateway struct {
-	client     *s3.Client
-	bucketName string
+	client           *s3.Client
+	presignClient    *s3.PresignClient
+	bucketName       string
+	internalEndpoint string
 }
 
-func NewS3PasteStorageGateway(client *s3.Client, bucketName string) *S3PasteStorageGateway {
-	return &S3PasteStorageGateway{client: client, bucketName: bucketName}
+func NewS3PasteStorageGateway(client *s3.Client, presignClient *s3.PresignClient, bucketName, internalEndpoint string) *S3PasteStorageGateway {
+	return &S3PasteStorageGateway{
+		client:           client,
+		presignClient:    presignClient,
+		bucketName:       bucketName,
+		internalEndpoint: strings.TrimRight(internalEndpoint, "/"),
+	}
 }
 
 func (g *S3PasteStorageGateway) Upload(id string, text string) (string, error) {
@@ -47,8 +54,7 @@ func (g *S3PasteStorageGateway) Upload(id string, text string) (string, error) {
 		return "", err
 	}
 
-	region := g.client.Options().Region
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", g.bucketName, region, key), nil
+	return fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key), nil
 }
 
 var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
@@ -66,30 +72,21 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
 	key := fmt.Sprintf("paste/%d_%s.txt", time.Now().Unix(), id)
 
-	input := &s3.PutObjectInput{
-		Bucket:          aws.String(g.bucketName),
-		Key:             aws.String(key),
-		ContentType:     aws.String("text/plain"),
-		ContentEncoding: aws.String("gzip"),
-		Tagging:         aws.String("status=unlinked"),
-	}
-
-	presigner := s3.NewPresignClient(g.client)
-
-	req, err := presigner.PresignPutObject(context.Background(), input, s3.WithPresignExpires(expiration))
+	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
+		Bucket:      aws.String(g.bucketName),
+		Key:         aws.String(key),
+		ContentType: aws.String("text/plain"),
+	}, s3.WithPresignExpires(expiration))
 	if err != nil {
 		return "", "", err
 	}
 
-	region := g.client.Options().Region
-	objectUrl := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", g.bucketName, region, key)
-
+	objectUrl := fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key)
 	return req.URL, objectUrl, nil
 }
 
 func (g *S3PasteStorageGateway) UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error {
-	region := g.client.Options().Region
-	prefix := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", g.bucketName, region)
+	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
 	key := strings.TrimPrefix(objectUrl, prefix)
 
 	tags := []s3types.Tag{

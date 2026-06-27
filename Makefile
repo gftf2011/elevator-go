@@ -25,7 +25,7 @@ run-batch:
 	go run ./src/main/batch
 
 dev:
-	docker compose -f docker/dev/docker-compose.yml up --build
+	docker compose -f docker/dev/docker-compose.yml up --build -d
 
 dev-down:
 	docker compose -f docker/dev/docker-compose.yml down

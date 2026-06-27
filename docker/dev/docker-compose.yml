@@ -7,17 +7,20 @@ services:
       - "8080:8080"
     env_file: .env
     environment:
-      DB_HOST: pgbouncer
-      DB_PORT: "6432"
-      REDIS_HOST: redis
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      REDIS_HOST: redis-paste-codes
+      REDIS_PORT: ${REDIS_PASTE_CODES_PORT:-6380}
+      REDIS_USERNAME: ${REDIS_PASTE_CODES_USERNAME:-pastecodes}
+      REDIS_PASSWORD: ${REDIS_PASTE_CODES_PASSWORD:-pastecodes}
+      REDIS_DB: "0"
       AWS_ENDPOINT_URL: http://minio:9000
+      AWS_PUBLIC_ENDPOINT_URL: http://localhost:9000
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
       AWS_REGION: us-east-1
     depends_on:
-      pgbouncer:
-        condition: service_healthy
-      redis:
+      postgres:
         condition: service_healthy
       minio-setup:
         condition: service_completed_successfully
@@ -32,8 +35,11 @@ services:
     environment:
       REDIS_HOST: redis-paste-codes
       REDIS_PORT: ${REDIS_PASTE_CODES_PORT:-6380}
+      REDIS_USERNAME: ${REDIS_PASTE_CODES_USERNAME:-pastecodes}
       REDIS_PASSWORD: ${REDIS_PASTE_CODES_PASSWORD:-pastecodes}
       REDIS_DB: "0"
+      BATCH_MAX: ${BATCH_MAX:-17000000}
+      BATCH_CHUNK_SIZE: ${BATCH_CHUNK_SIZE:-1000}
     restart: "no"
     depends_on:
       redis-paste-codes:
@@ -41,32 +47,16 @@ services:
 
   postgres:
     image: postgres:18
+    ports:
+      - "5432:5432"
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  pgbouncer:
-    image: edoburu/pgbouncer:latest
-    ports:
-      - "6432:6432"
-    environment:
-      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
-      POOL_MODE: transaction
-      MAX_CLIENT_CONN: 100
-      DEFAULT_POOL_SIZE: 20
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -p 6432"]
       interval: 5s
       timeout: 5s
       retries: 5

@@ -45,10 +45,11 @@ const (
 )
 
 var (
-	testDB     *gorm.DB
-	testRedis  *redis.Client
-	testS3     *s3.Client
-	testRouter *gin.Engine
+	testDB            *gorm.DB
+	testRedis         *redis.Client
+	testS3            *s3.Client
+	testRouter        *gin.Engine
+	testMinioEndpoint string
 )
 
 func TestMain(m *testing.M) {
@@ -152,10 +153,12 @@ func TestMain(m *testing.M) {
 	minioHost, _ := minioContainer.Host(ctx)
 	minioPort, _ := minioContainer.MappedPort(ctx, "9000")
 
+	testMinioEndpoint = fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())
+
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx,
 		awsconfig.WithRegion(testRegion),
 		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
-		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())),
+		awsconfig.WithBaseEndpoint(testMinioEndpoint),
 	)
 	if err != nil {
 		panic(fmt.Sprintf("failed to load aws config: %v", err))
@@ -180,7 +183,7 @@ func buildTestRouter() *gin.Engine {
 	ctrl := NewPasteController(
 		sharedUow.NewGormUnitOfWork(testDB),
 		infraPasteGw.NewRedisPasteGateway(testRedis),
-		infraPasteStorage.NewS3PasteStorageGateway(testS3, testBucket),
+		infraPasteStorage.NewS3PasteStorageGateway(testS3, s3.NewPresignClient(testS3), testBucket, testMinioEndpoint),
 		sharedMediator.NewInMemoryMediator(),
 	)
 	router := gin.New()

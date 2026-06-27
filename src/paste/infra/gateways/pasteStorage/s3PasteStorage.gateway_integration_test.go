@@ -21,6 +21,7 @@ import (
 )
 
 var testS3Client *s3.Client
+var testEndpoint string
 
 const testBucketName = "test-paste-bucket"
 
@@ -59,10 +60,12 @@ func TestMain(m *testing.M) {
 		panic(fmt.Sprintf("failed to get minio port: %v", err))
 	}
 
+	testEndpoint = fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())
+
 	cfg, err := awsconfig.LoadDefaultConfig(ctx,
 		awsconfig.WithRegion("us-east-1"),
 		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
-		awsconfig.WithBaseEndpoint(fmt.Sprintf("http://%s:%s", minioHost, minioPort.Port())),
+		awsconfig.WithBaseEndpoint(testEndpoint),
 	)
 	if err != nil {
 		panic(fmt.Sprintf("failed to load aws config: %v", err))
@@ -91,7 +94,7 @@ func skipIfShort(t *testing.T) {
 func TestUpload_WhenTextIsProvided_ThenShouldReturnCorrectURL(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	url, err := gw.Upload("aB3x9Z1q", "Hello, World!")
 
@@ -108,7 +111,7 @@ func TestUpload_WhenTextIsProvided_ThenShouldReturnCorrectURL(t *testing.T) {
 func TestUpload_WhenFileIsUploaded_ThenShouldBeStoredAtCorrectKey(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	if _, err := gw.Upload("xY9z1K5m", "some content"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -126,7 +129,7 @@ func TestUpload_WhenFileIsUploaded_ThenShouldBeStoredAtCorrectKey(t *testing.T) 
 func TestUpload_WhenFileIsUploaded_ThenBodyShouldBeGzipCompressed(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 	text := "Hello, World!"
 
 	if _, err := gw.Upload("aB3x9Z1q", text); err != nil {
@@ -166,7 +169,7 @@ func TestUpload_WhenFileIsUploaded_ThenBodyShouldBeGzipCompressed(t *testing.T) 
 func TestUpload_WhenCalledWithSameId_ThenShouldOverwriteObject(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	if _, err := gw.Upload("aB3x9Z1q", "original content"); err != nil {
 		t.Fatalf("unexpected error on first upload: %v", err)
@@ -203,7 +206,7 @@ func TestUpload_WhenCalledWithSameId_ThenShouldOverwriteObject(t *testing.T) {
 func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	signedUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
 
@@ -221,7 +224,7 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *
 func TestUpdateObjectTags_WhenCalled_ThenShouldSetLinkedTagAndExpirationType(t *testing.T) {
 	skipIfShort(t)
 
-	gw := NewS3PasteStorageGateway(testS3Client, testBucketName)
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	objectUrl, err := gw.Upload("aB3x9Z1q", "Hello, World!")
 	if err != nil {

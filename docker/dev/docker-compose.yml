@@ -1,0 +1,139 @@
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/dev/golang/api/Dockerfile
+    ports:
+      - "8080:8080"
+    env_file: .env
+    environment:
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
+      REDIS_HOST: redis
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_REGION: us-east-1
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-setup:
+        condition: service_completed_successfully
+      redis-paste-codes:
+        condition: service_healthy
+
+  batch:
+    build:
+      context: ../..
+      dockerfile: docker/dev/golang/batch/Dockerfile
+    env_file: .env
+    environment:
+      REDIS_HOST: redis-paste-codes
+      REDIS_PORT: ${REDIS_PASTE_CODES_PORT:-6380}
+      REDIS_PASSWORD: ${REDIS_PASTE_CODES_PASSWORD:-pastecodes}
+      REDIS_DB: "0"
+    restart: "no"
+    depends_on:
+      redis-paste-codes:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    ports:
+      - "6432:6432"
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 100
+      DEFAULT_POOL_SIZE: 20
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -p 6432"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis-paste-codes:
+    build: redis-paste-codes
+    ports:
+      - "${REDIS_PASTE_CODES_PORT:-6380}:${REDIS_PASTE_CODES_PORT:-6380}"
+    environment:
+      REDIS_PORT: ${REDIS_PASTE_CODES_PORT:-6380}
+      REDIS_MASTER_PASSWORD: ${REDIS_PASTE_CODES_MASTER_PASSWORD:-masterpass}
+      REDIS_MAXMEMORY: ${REDIS_PASTE_CODES_MAXMEMORY:-512mb}
+      REDIS_HZ: ${REDIS_PASTE_CODES_HZ:-100}
+      REDIS_IO_THREADS: ${REDIS_PASTE_CODES_IO_THREADS:-2}
+      REDIS_USERNAME: ${REDIS_PASTE_CODES_USERNAME:-pastecodes}
+      REDIS_PASSWORD: ${REDIS_PASTE_CODES_PASSWORD:-pastecodes}
+    volumes:
+      - redis_paste_codes_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "${REDIS_PASTE_CODES_PORT:-6380}", "--user", "${REDIS_PASTE_CODES_USERNAME:-pastecodes}", "-a", "${REDIS_PASTE_CODES_PASSWORD:-pastecodes}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio-setup:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin &&
+      mc mb --ignore-existing local/${S3_BUCKET}
+      "
+    env_file: .env
+
+volumes:
+  postgres_data:
+  redis_data:
+  redis_paste_codes_data:
+  minio_data:

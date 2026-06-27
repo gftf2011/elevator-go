@@ -6,7 +6,9 @@ import (
 
 	infraPasteGateway "paste-bin-go/src/paste/infra/gateways/paste"
 	infraPasteStorage "paste-bin-go/src/paste/infra/gateways/pasteStorage"
+	pasteBatches "paste-bin-go/src/paste/presentation/batches"
 	pasteControllers "paste-bin-go/src/paste/presentation/controllers"
+	pasteUsecases "paste-bin-go/src/paste/usecases"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
@@ -22,4 +24,21 @@ func NewController(
 	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, bucketName)
 
 	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway, mediator)
+}
+
+func NewSeedPasteCodeBatch(
+	max int64,
+	chunkSize int64,
+	redisClient *redis.Client,
+) *pasteBatches.SeedPasteCodeBatch {
+	pasteGateway := infraPasteGateway.NewRedisPasteGateway(redisClient)
+
+	return pasteBatches.NewSeedPasteCodeBatch(
+		max,
+		chunkSize,
+		pasteUsecases.NewGetPasteCodeCounterUseCase(pasteGateway),
+		pasteUsecases.NewGeneratePasteCodesUseCase(),
+		pasteUsecases.NewSavePasteCodesUseCase(pasteGateway),
+		pasteUsecases.NewSavePasteCodeCounterUseCase(pasteGateway),
+	)
 }

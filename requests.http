@@ -1,0 +1,53 @@
+@baseUrl = http://localhost:8080/api/v1
+@token = {{signIn.response.body.token}}
+
+### Sign Up
+# @name signUp
+POST {{baseUrl}}/sign-up
+Content-Type: application/json
+
+{
+  "nickname": "johndoe",
+  "email": "john@example.com",
+  "password": "Secret@123"
+}
+
+### Sign In
+# @name signIn
+POST {{baseUrl}}/sign-in
+Content-Type: application/json
+
+{
+  "email": "john@example.com",
+  "password": "Secret@123"
+}
+
+### Create Signed Upload URL
+# @name createUploadUrl
+POST {{baseUrl}}/paste/create/upload-url
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "expiration_seconds": 900
+}
+
+### Upload File to Presigned URL
+PUT {{createUploadUrl.response.body.signed_url}}
+Content-Type: text/plain
+
+Hello, this is my paste content!
+
+### Create Paste
+POST {{baseUrl}}/paste/create
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "code": "{{createUploadUrl.response.body.code}}",
+  "title": "My Paste",
+  "expiration_type": 0,
+  "exposure": 0,
+  "folder": "my-folder",
+  "tags": ["go", "test"]
+}

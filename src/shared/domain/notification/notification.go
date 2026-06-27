@@ -17,6 +17,10 @@ func (n *Notification) HasErrors() bool {
 	return len(n.messages) > 0
 }
 
+func (n *Notification) ClearErrors() {
+	n.messages = n.messages[:0]
+}
+
 func (n *Notification) Error() error {
 	return errors.New(strings.Join(n.messages, "; "))
 }

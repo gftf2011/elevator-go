@@ -14,7 +14,10 @@ type mockPasteGateway struct {
 	id string
 }
 
-func (m *mockPasteGateway) GetId() string { return m.id }
+func (m *mockPasteGateway) GetId() string                { return m.id }
+func (m *mockPasteGateway) SaveIds(_ []string) error     { return nil }
+func (m *mockPasteGateway) GetCounter() (*string, error) { return nil, nil }
+func (m *mockPasteGateway) SaveCounter(_ string) error   { return nil }
 
 type mockPasteStorageGateway struct {
 	signedUrl string

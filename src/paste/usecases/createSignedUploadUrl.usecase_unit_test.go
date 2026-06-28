@@ -20,14 +20,15 @@ func (m *mockPasteGateway) GetCounter() (*string, error) { return nil, nil }
 func (m *mockPasteGateway) SaveCounter(_ string) error   { return nil }
 
 type mockPasteStorageGateway struct {
-	signedUrl string
-	objectUrl string
-	err       error
+	uploadUrl    string
+	uploadFields map[string]string
+	objectUrl    string
+	err          error
 }
 
 func (m *mockPasteStorageGateway) Upload(_ string, _ string) (string, error) { return "", nil }
-func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) (string, string, error) {
-	return m.signedUrl, m.objectUrl, m.err
+func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) (string, map[string]string, string, error) {
+	return m.uploadUrl, m.uploadFields, m.objectUrl, m.err
 }
 func (m *mockPasteStorageGateway) UpdateObjectTags(_ string, _ pasteEnums.EXPIRATION_TYPE) error {
 	return m.err
@@ -86,8 +87,9 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 		newUow(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{saveErr: errors.New("repository error")}),
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{
-			signedUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt?X-Amz-Signature=abc",
-			objectUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+			uploadUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
+			uploadFields: map[string]string{"key": "paste/123_aB3x9Z1q.txt"},
+			objectUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
 		},
 	)
 
@@ -107,8 +109,9 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.T) {
 	gateway := &mockPasteGateway{id: "aB3x9Z1q"}
 	storage := &mockPasteStorageGateway{
-		signedUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt?X-Amz-Signature=abc",
-		objectUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+		uploadUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
+		uploadFields: map[string]string{"key": "paste/123_aB3x9Z1q.txt", "Content-Type": "text/plain"},
+		objectUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
 	}
 
 	uc := NewCreateSignedUploadUrlUseCase(
@@ -128,8 +131,11 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 	if output.Code != gateway.id {
 		t.Errorf("expected Code %q, got %q", gateway.id, output.Code)
 	}
-	if output.SignedUrl != storage.signedUrl {
-		t.Errorf("expected SignedUrl %q, got %q", storage.signedUrl, output.SignedUrl)
+	if output.UploadUrl != storage.uploadUrl {
+		t.Errorf("expected UploadUrl %q, got %q", storage.uploadUrl, output.UploadUrl)
+	}
+	if len(output.UploadFields) != len(storage.uploadFields) {
+		t.Errorf("expected %d upload fields, got %d", len(storage.uploadFields), len(output.UploadFields))
 	}
 }
 

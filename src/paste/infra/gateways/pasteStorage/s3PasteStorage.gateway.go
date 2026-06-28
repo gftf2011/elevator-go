@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/google/uuid"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 )
@@ -69,21 +70,31 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 	pasteEnums.ONE_YEAR:    "ONE_YEAR",
 }
 
-func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
-	key := fmt.Sprintf("paste/%d_%s.txt", time.Now().Unix(), id)
+const maxUploadBytes = 2 * 1024 * 1024 // 2 MB
 
-	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
-		Bucket:          aws.String(g.bucketName),
-		Key:             aws.String(key),
-		ContentType:     aws.String("text/plain"),
-		ContentEncoding: aws.String("gzip"),
-	}, s3.WithPresignExpires(expiration))
+func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, map[string]string, string, error) {
+	key := fmt.Sprintf("paste/%s_%s.txt", uuid.New().String(), id)
+
+	req, err := g.presignClient.PresignPostObject(context.Background(), &s3.PutObjectInput{
+		Bucket: aws.String(g.bucketName),
+		Key:    aws.String(key),
+	}, func(o *s3.PresignPostOptions) {
+		o.Expires = expiration
+		o.Conditions = []any{
+			map[string]string{"Content-Type": "text/plain"},
+			map[string]string{"Content-Encoding": "gzip"},
+			[]any{"content-length-range", 1, maxUploadBytes},
+		}
+	})
 	if err != nil {
-		return "", "", err
+		return "", nil, "", err
 	}
 
+	req.Values["Content-Type"] = "text/plain"
+	req.Values["Content-Encoding"] = "gzip"
+
 	objectUrl := fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key)
-	return req.URL, objectUrl, nil
+	return req.URL, req.Values, objectUrl, nil
 }
 
 func (g *S3PasteStorageGateway) UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error {

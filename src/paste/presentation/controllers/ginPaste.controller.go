@@ -70,8 +70,9 @@ func (c *PasteController) CreateSignedUploadUrl(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusCreated, gin.H{
-		"code":       output.Code,
-		"signed_url": output.SignedUrl,
+		"code":          output.Code,
+		"upload_url":    output.UploadUrl,
+		"upload_fields": output.UploadFields,
 	})
 }
 

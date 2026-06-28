@@ -1,7 +1,9 @@
 @baseUrl = http://localhost:8080/api/v1
 @token = {{signIn.response.body.token}}
 
-### Sign Up
+###############
+### Sign Up ###
+###############
 # @name signUp
 POST {{baseUrl}}/sign-up
 Content-Type: application/json
@@ -11,8 +13,9 @@ Content-Type: application/json
   "email": "john@example.com",
   "password": "Secret@123"
 }
-
-### Sign In
+###############
+### Sign In ###
+###############
 # @name signIn
 POST {{baseUrl}}/sign-in
 Content-Type: application/json
@@ -22,7 +25,9 @@ Content-Type: application/json
   "password": "Secret@123"
 }
 
-### Create Signed Upload URL
+################################
+### Create Signed Upload URL ###
+################################
 # @name createUploadUrl
 POST {{baseUrl}}/paste/create/upload-url
 Content-Type: application/json
@@ -32,17 +37,99 @@ Authorization: Bearer {{token}}
   "expiration_seconds": 900
 }
 
-### Upload File to Presigned URL
-# Note: body must be gzip-compressed. This .http file cannot produce binary content,
-# so use curl instead:
-#   printf 'Hello, this is my paste content!' | gzip | curl -X PUT -H "Content-Type: text/plain" -H "Content-Encoding: gzip" --data-binary @- "<signed_url>"
-PUT {{createUploadUrl.response.body.signed_url}}
-Content-Type: text/plain
-Content-Encoding: gzip
+####################################################################
+### Upload File to Presigned URL (multipart form POST, max 2 MB) ###
+####################################################################
+POST {{createUploadUrl.response.body.upload_url}}
+Content-Type: multipart/form-data; boundary=boundary
 
-< ./test-paste.gz
+--boundary
+Content-Disposition: form-data; name="key"
 
-### Create Paste
+{{createUploadUrl.response.body.upload_fields.key}}
+--boundary
+Content-Disposition: form-data; name="Content-Type"
+
+text/plain
+--boundary
+Content-Disposition: form-data; name="Content-Encoding"
+
+gzip
+--boundary
+Content-Disposition: form-data; name="policy"
+
+{{createUploadUrl.response.body.upload_fields.policy}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Algorithm"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Credential"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Credential}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Date"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Date}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Signature"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Signature}}
+--boundary
+Content-Disposition: form-data; name="file"; filename="paste.txt.gz"
+Content-Type: application/gzip
+
+< ./testing/paste.txt.gz
+--boundary--
+
+#############################################################################
+### Upload Large File to Presigned URL (expects 400 - exceeds 2 MB limit) ###
+#############################################################################
+POST {{createUploadUrl.response.body.upload_url}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="key"
+
+{{createUploadUrl.response.body.upload_fields.key}}
+--boundary
+Content-Disposition: form-data; name="Content-Type"
+
+text/plain
+--boundary
+Content-Disposition: form-data; name="Content-Encoding"
+
+gzip
+--boundary
+Content-Disposition: form-data; name="policy"
+
+{{createUploadUrl.response.body.upload_fields.policy}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Algorithm"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Credential"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Credential}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Date"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Date}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Signature"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Signature}}
+--boundary
+Content-Disposition: form-data; name="file"; filename="paste-large.txt.gz"
+Content-Type: application/gzip
+
+< ./testing/paste-large.txt.gz
+--boundary--
+
+####################
+### Create Paste ###
+####################
 POST {{baseUrl}}/paste/create
 Content-Type: application/json
 Authorization: Bearer {{token}}

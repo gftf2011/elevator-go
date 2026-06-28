@@ -32,11 +32,13 @@ func (m *mockMediator) Subscribe(_ string, _ sharedEvents.EventHandler) {}
 func (m *mockMediator) Publish(_ sharedEvents.Event)                    {}
 
 type mockPasteRepository struct {
-	err error
+	existing *pasteDomain.Paste
+	findErr  error
+	err      error
 }
 
-func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error              { return m.err }
-func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return nil, nil }
+func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error                 { return m.err }
+func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return m.existing, m.findErr }
 
 type mockPasteUrlRepository struct {
 	pasteUrl *pasteRepositories.PasteUrl
@@ -126,6 +128,37 @@ func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) 
 	}
 	if ucErr.Code != sharedErrors.NotFound {
 		t.Errorf("expected error code NotFound, got %d", ucErr.Code)
+	}
+}
+
+func TestCreatePaste_WhenCodeAlreadyExists_ThenShouldReturnConflictError(t *testing.T) {
+	existingPaste, _ := pasteDomain.Paste{}.New(
+		"aB3x9Z1q",
+		"a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		nil, nil, pasteDomain.PUBLIC, nil, nil, nil,
+	)
+	uc := NewCreatePasteUseCase(
+		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{existing: existingPaste}),
+		&mockPasteStorageGateway{},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when paste code already exists, got nil")
+	}
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.Conflict {
+		t.Errorf("expected error code Conflict, got %d", ucErr.Code)
 	}
 }
 

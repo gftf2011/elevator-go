@@ -1,12 +1,15 @@
 package pasteStorage
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,6 +221,74 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnSignedUrlAndObjectUrl(t *
 	}
 	if objectUrl == "" {
 		t.Error("expected non-empty object URL")
+	}
+}
+
+func TestGetSignedUploadUrl_WhenFileIsUploaded_ThenShouldBeStoredGzipCompressed(t *testing.T) {
+	skipIfShort(t)
+
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
+
+	signedUrl, objectUrl, err := gw.GetSignedUploadUrl("gZip1234", 15*time.Minute)
+	if err != nil {
+		t.Fatalf("unexpected error getting signed URL: %v", err)
+	}
+
+	text := "Hello, compressed world!"
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if _, err := gz.Write([]byte(text)); err != nil {
+		t.Fatalf("failed to gzip content: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("failed to close gzip writer: %v", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPut, signedUrl, bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("failed to create request: %v", err)
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Content-Encoding", "gzip")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("failed to upload via signed URL: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 uploading via signed URL, got %d", resp.StatusCode)
+	}
+
+	prefix := fmt.Sprintf("%s/%s/", testEndpoint, testBucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
+
+	result, err := testS3Client.GetObject(context.Background(), &s3.GetObjectInput{
+		Bucket: aws.String(testBucketName),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		t.Fatalf("failed to get object: %v", err)
+	}
+	defer result.Body.Close()
+
+	if result.ContentEncoding == nil || *result.ContentEncoding != "gzip" {
+		t.Errorf("expected Content-Encoding gzip, got %v", result.ContentEncoding)
+	}
+
+	reader, err := gzip.NewReader(result.Body)
+	if err != nil {
+		t.Fatalf("failed to create gzip reader: %v", err)
+	}
+	defer reader.Close()
+
+	decompressed, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("failed to decompress body: %v", err)
+	}
+
+	if string(decompressed) != text {
+		t.Errorf("expected decompressed content %q, got %q", text, string(decompressed))
 	}
 }
 

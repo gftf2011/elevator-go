@@ -64,6 +64,14 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		}
 		bucketPath = pasteUrl.BucketPath
 
+		existing, err := uow.PasteRepository().FindByCode(input.Code)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			return sharedErrors.New(sharedErrors.Conflict, "paste code already in use")
+		}
+
 		p, err := domain.Paste{}.New(
 			input.Code,
 			input.UserID,

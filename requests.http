@@ -33,10 +33,14 @@ Authorization: Bearer {{token}}
 }
 
 ### Upload File to Presigned URL
+# Note: body must be gzip-compressed. This .http file cannot produce binary content,
+# so use curl instead:
+#   printf 'Hello, this is my paste content!' | gzip | curl -X PUT -H "Content-Type: text/plain" -H "Content-Encoding: gzip" --data-binary @- "<signed_url>"
 PUT {{createUploadUrl.response.body.signed_url}}
 Content-Type: text/plain
+Content-Encoding: gzip
 
-Hello, this is my paste content!
+< ./test-paste.gz
 
 ### Create Paste
 POST {{baseUrl}}/paste/create

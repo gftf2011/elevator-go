@@ -73,9 +73,10 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 	key := fmt.Sprintf("paste/%d_%s.txt", time.Now().Unix(), id)
 
 	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
-		Bucket:      aws.String(g.bucketName),
-		Key:         aws.String(key),
-		ContentType: aws.String("text/plain"),
+		Bucket:          aws.String(g.bucketName),
+		Key:             aws.String(key),
+		ContentType:     aws.String("text/plain"),
+		ContentEncoding: aws.String("gzip"),
 	}, s3.WithPresignExpires(expiration))
 	if err != nil {
 		return "", "", err

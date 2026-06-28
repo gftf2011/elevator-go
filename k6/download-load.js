@@ -14,7 +14,7 @@ export const options = {
     download: {
       executor:        'constant-arrival-rate',
       rate:            200,
-      timeUnit:        '0.3s',
+      timeUnit:        '0.2s',
       duration:        '1m',
       preAllocatedVUs: 200,
       maxVUs:          600,

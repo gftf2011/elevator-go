@@ -10,7 +10,7 @@ elevator-go exposes a REST API for creating and managing pastes stored in S3-com
 
 - **Go** with [Gin](https://github.com/gin-gonic/gin) (HTTP framework)
 - **PostgreSQL** via [GORM](https://gorm.io) (users and paste metadata)
-- **Redis** (paste code pool)
+- **Redis** — two instances: paste code pool and paste read-through cache
 - **S3-compatible storage** (paste content; [MinIO](https://min.io) in dev)
 - **JWT** authentication
 
@@ -56,13 +56,6 @@ The API will be available at `http://localhost:8080`.
 make dev-down
 ```
 
-### Running without Docker
-
-```bash
-make run-api    # starts the HTTP server
-make run-batch  # runs the paste code seeder once
-```
-
 ## Environment Variables
 
 | Variable | Required | Default | Description |
@@ -74,13 +67,19 @@ make run-batch  # runs the paste code seeder once
 | `DB_PASSWORD` | yes | | PostgreSQL password |
 | `DB_NAME` | yes | | PostgreSQL database name |
 | `DB_SSL_MODE` | | `disable` | PostgreSQL SSL mode |
+| `DB_MAX_OPEN_CONNS` | | `25` | PostgreSQL max open connections |
+| `DB_MAX_IDLE_CONNS` | | `10` | PostgreSQL max idle connections |
 | `REDIS_HOST` | yes | | Redis host (paste code pool) |
 | `REDIS_PORT` | yes | | Redis port |
 | `REDIS_USERNAME` | | | Redis username |
 | `REDIS_PASSWORD` | | | Redis password |
 | `REDIS_DB` | | `0` | Redis database index |
+| `REDIS_PASTES_CACHE_HOST` | yes | | Redis host (paste cache) |
+| `REDIS_PASTES_CACHE_PORT` | yes | | Redis port (paste cache) |
+| `REDIS_PASTES_CACHE_USERNAME` | | | Redis username (paste cache) |
+| `REDIS_PASTES_CACHE_PASSWORD` | | | Redis password (paste cache) |
 | `S3_BUCKET` | yes | | S3 bucket name |
-| `AWS_ENDPOINT_URL` | yes | | S3 endpoint (internal) |
+| `AWS_ENDPOINT_URL` | yes | | S3 endpoint (internal, used for server-side operations) |
 | `AWS_PUBLIC_ENDPOINT_URL` | yes | | S3 endpoint used in presigned URLs |
 | `JWT_SECRET` | yes | | JWT signing secret |
 | `JWT_ISSUER` | yes | | JWT issuer claim |
@@ -108,6 +107,7 @@ All paste endpoints require `Authorization: Bearer <token>`.
 |---|---|---|
 | `POST` | `/paste/create/upload-url` | Reserve a paste code and get a presigned S3 upload URL |
 | `POST` | `/paste/create` | Finalise a paste after the file is uploaded |
+| `GET` | `/paste/:code` | Retrieve paste metadata and a presigned download URL |
 
 #### Create upload URL
 
@@ -122,12 +122,11 @@ Response `201`:
 ```json
 {
   "code": "<paste-code>",
-  "upload_url": "<s3-presigned-url>",
-  "upload_fields": { ... }
+  "upload_url": "<s3-presigned-put-url>"
 }
 ```
 
-Upload your gzip-compressed file to the presigned URL before calling `/paste/create`.
+PUT your gzip-compressed file to `upload_url` before calling `/paste/create`.
 
 #### Create paste
 
@@ -163,14 +162,30 @@ POST /api/v1/paste/create
 
 **`exposure`** values: `0` = public, `1` = private, `2` = unlisted.
 
+#### Get paste
+
+```
+GET /api/v1/paste/:code
+X-Paste-Password: <password>   # required only for password-protected pastes
+```
+
+Response `200`:
+
+```json
+{
+  "paste": { "Code": "...", "Title": "...", ... },
+  "download_url": "<s3-presigned-get-url>"
+}
+```
+
 ## Testing
 
 ```bash
-make test              # all tests
 make test-unit         # unit tests only
 make test-integration  # integration tests (requires Docker for Testcontainers)
-make test-e2e          # end-to-end tests
-make test-coverage     # coverage report (opens in browser)
+make test-e2e          # end-to-end tests (requires Docker for Testcontainers)
+make test-load-upload  # k6 upload load test (requires a running API and k6)
+make test-load-download # k6 download load test (requires a running API and k6)
 ```
 
 Integration and e2e tests spin up real PostgreSQL, Redis, and MinIO instances via [Testcontainers](https://golang.testcontainers.org).

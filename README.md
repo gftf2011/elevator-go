@@ -10,8 +10,10 @@ elevator-go exposes a REST API for creating and managing pastes stored in S3-com
 
 - **Go** with [Gin](https://github.com/gin-gonic/gin) (HTTP framework)
 - **PostgreSQL** via [GORM](https://gorm.io) (users and paste metadata)
+- **PgBouncer** — connection pooler in front of PostgreSQL
 - **Redis** — two instances: paste code pool and paste read-through cache
 - **S3-compatible storage** (paste content; [MinIO](https://min.io) in dev)
+- **nginx** — reverse proxy / load balancer (dev setup runs two API replicas)
 - **JWT** authentication
 
 ## Architecture
@@ -42,7 +44,7 @@ src/
 cp docker/dev/.env.example docker/dev/.env
 ```
 
-2. Start all services (API, batch seeder, PostgreSQL, Redis, MinIO):
+2. Start all services (two API replicas behind nginx, batch seeder, PostgreSQL + PgBouncer, Redis, MinIO):
 
 ```bash
 make dev
@@ -81,6 +83,9 @@ make dev-down
 | `S3_BUCKET` | yes | | S3 bucket name |
 | `AWS_ENDPOINT_URL` | yes | | S3 endpoint (internal, used for server-side operations) |
 | `AWS_PUBLIC_ENDPOINT_URL` | yes | | S3 endpoint used in presigned URLs |
+| `AWS_ACCESS_KEY_ID` | yes | | AWS / MinIO access key |
+| `AWS_SECRET_ACCESS_KEY` | yes | | AWS / MinIO secret key |
+| `AWS_REGION` | yes | | AWS region (e.g. `us-east-1`) |
 | `JWT_SECRET` | yes | | JWT signing secret |
 | `JWT_ISSUER` | yes | | JWT issuer claim |
 | `JWT_AUDIENCE` | yes | | JWT audience claim |
@@ -116,6 +121,8 @@ POST /api/v1/paste/create/upload-url
 
 { "expiration_seconds": 900 }
 ```
+
+`expiration_seconds` must be between `1` and `86400` (24 hours).
 
 Response `201`:
 
@@ -161,6 +168,22 @@ POST /api/v1/paste/create
 | `10` | 1 year |
 
 **`exposure`** values: `0` = public, `1` = private, `2` = unlisted.
+
+Response `201`:
+
+```json
+{
+  "ID": "<uuid>",
+  "Code": "<paste-code>",
+  "UserId": "<user-id>",
+  "Title": "My Paste",
+  "CreatedAt": "2024-01-01T00:00:00Z",
+  "ExpirationType": 0,
+  "Exposure": 0,
+  "Folder": "my-folder",
+  "Tags": ["go", "example"]
+}
+```
 
 #### Get paste
 

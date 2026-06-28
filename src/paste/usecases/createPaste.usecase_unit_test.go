@@ -18,14 +18,11 @@ import (
 	userRepositories "paste-bin-go/src/user/domain/repositories"
 )
 
-type mockUserRepository struct {
-	user *userDomain.User
-	err  error
-}
+type mockUserRepository struct{}
 
-func (m *mockUserRepository) Save(_ *userDomain.User) error                    { return nil }
-func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)      { return m.user, m.err }
-func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error)   { return nil, nil }
+func (m *mockUserRepository) Save(_ *userDomain.User) error                  { return nil }
+func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)    { return nil, nil }
+func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return nil, nil }
 
 type mockMediator struct{}
 
@@ -76,20 +73,13 @@ var validPasteUrl = &pasteRepositories.PasteUrl{
 	UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 }
 
-var validUser = &userDomain.User{
-	ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-	Nickname:  "john",
-	Email:     "john@example.com",
-	CreatedAt: time.Now(),
-}
-
-func newUowWith(userRepo *mockUserRepository, pasteUrlRepo *mockPasteUrlRepository, pasteRepo *mockPasteRepository) *mockUnitOfWork {
-	return &mockUnitOfWork{userRepo: userRepo, pasteUrlRepo: pasteUrlRepo, pasteRepo: pasteRepo}
+func newUowWith(pasteUrlRepo *mockPasteUrlRepository, pasteRepo *mockPasteRepository) *mockUnitOfWork {
+	return &mockUnitOfWork{userRepo: &mockUserRepository{}, pasteUrlRepo: pasteUrlRepo, pasteRepo: pasteRepo}
 }
 
 func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: nil}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: nil}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -120,7 +110,7 @@ func TestCreatePaste_WhenCodeAlreadyExists_ThenShouldReturnConflictError(t *test
 		nil, nil, pasteDomain.PUBLIC, nil, nil, nil,
 	)
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{existing: existingPaste}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{existing: existingPaste}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -146,7 +136,7 @@ func TestCreatePaste_WhenCodeAlreadyExists_ThenShouldReturnConflictError(t *test
 
 func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -167,7 +157,7 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 
 func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{err: errors.New("database error")}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{err: errors.New("database error")}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -195,7 +185,7 @@ func TestCreatePaste_WhenCodeBelongsToDifferentUser_ThenShouldReturnError(t *tes
 		UserID:     "different-user-id",
 	}
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: otherUserPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: otherUserPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -221,7 +211,7 @@ func TestCreatePaste_WhenCodeBelongsToDifferentUser_ThenShouldReturnError(t *tes
 
 func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{cloneErr: pasteGateways.ErrSourceObjectNotFound},
 		&mockMediator{},
 	)
@@ -247,7 +237,7 @@ func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) 
 
 func TestCreatePaste_WhenCloneObjectFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{cloneErr: errors.New("clone error")},
 		&mockMediator{},
 	)
@@ -269,7 +259,7 @@ func TestCreatePaste_WhenCloneObjectFails_ThenShouldReturnError(t *testing.T) {
 
 func TestCreatePaste_WhenUpdateBucketPathFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl, updatePathErr: errors.New("path update error")}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl, updatePathErr: errors.New("path update error")}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -297,7 +287,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	code := "aB3x9Z1q"
 
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)
@@ -343,7 +333,7 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 
 func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)

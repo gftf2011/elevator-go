@@ -36,7 +36,6 @@ import (
 	infraPasteUrlRepo "paste-bin-go/src/paste/infra/repositories/pasteUrl"
 	sharedMediator "paste-bin-go/src/shared/infra/mediator"
 	sharedUow "paste-bin-go/src/shared/infra/uow"
-	userDomain "paste-bin-go/src/user/domain"
 	infraUserRepo "paste-bin-go/src/user/infra/repositories/user"
 )
 
@@ -263,20 +262,6 @@ func truncateAll(t *testing.T) {
 	}
 }
 
-func seedUser(t *testing.T) {
-	t.Helper()
-	user, err := userDomain.User{}.Existing(
-		e2eUserID, "johnny", "johnny@example.com",
-		"fakehash", "fakesalt", time.Now(),
-	)
-	if err != nil {
-		t.Fatalf("failed to build user: %v", err)
-	}
-	if err := infraUserRepo.NewGormUserRepository(testDB).Save(user); err != nil {
-		t.Fatalf("failed to seed user: %v", err)
-	}
-}
-
 // seedCompletePaste seeds an S3 object at the final key, a paste_url record pointing
 // to it, and a paste record — ready for GetPaste to serve.
 func seedCompletePaste(t *testing.T, code string) {
@@ -381,7 +366,7 @@ func TestCreateSignedUploadUrl_WhenExpirationSecondsIsZero_ThenShouldReturn400(t
 func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSignedUrl(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
 		"expiration_seconds": 900,
@@ -429,7 +414,7 @@ func TestCreatePaste_WhenCodeIsMissing_ThenShouldReturn400(t *testing.T) {
 func TestCreatePaste_WhenPasteUrlNotFound_ThenShouldReturn404(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
 		"code": "nonexistent",
@@ -447,7 +432,7 @@ func TestCreatePaste_WhenPasteUrlNotFound_ThenShouldReturn404(t *testing.T) {
 func TestCreatePaste_WhenTitleIsInvalid_ThenShouldReturn422(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 	seedPasteUrlWithObject(t, "aB3x9Z1q")
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
@@ -463,7 +448,7 @@ func TestCreatePaste_WhenTitleIsInvalid_ThenShouldReturn422(t *testing.T) {
 func TestCreatePaste_WhenSuccessfulWithMinimalParams_ThenShouldReturn201(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 	seedPasteUrlWithObject(t, "aB3x9Z1q")
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
@@ -499,7 +484,7 @@ func TestCreatePaste_WhenSuccessfulWithMinimalParams_ThenShouldReturn201(t *test
 func TestCreatePaste_WhenSuccessfulWithFullParams_ThenShouldReturn201(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 	seedPasteUrlWithObject(t, "aB3x9Z1q")
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
@@ -542,7 +527,7 @@ func TestCreatePaste_WhenSuccessfulWithFullParams_ThenShouldReturn201(t *testing
 func TestGetPaste_WhenPasteNotFound_ThenShouldReturn404(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 
 	w := doRequest(http.MethodGet, "/api/v1/paste/notExist", nil)
 
@@ -554,7 +539,7 @@ func TestGetPaste_WhenPasteNotFound_ThenShouldReturn404(t *testing.T) {
 func TestGetPaste_WhenSuccessful_ThenShouldReturnPasteAndDownloadUrl(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 	seedCompletePaste(t, "aB3x9Z1q")
 
 	w := doRequest(http.MethodGet, "/api/v1/paste/aB3x9Z1q", nil)
@@ -595,7 +580,7 @@ func TestGetPaste_WhenSuccessful_ThenShouldReturnPasteAndDownloadUrl(t *testing.
 func TestGetPaste_WhenPasswordRequired_ThenNoPasswordShouldReturn401(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 
 	// create paste with password via the API flow
 	seedPasteUrlWithObject(t, "aB3x9Z1q")
@@ -615,7 +600,7 @@ func TestGetPaste_WhenPasswordRequired_ThenNoPasswordShouldReturn401(t *testing.
 func TestGetPaste_WhenPasswordRequired_ThenCorrectPasswordShouldReturn200(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-	seedUser(t)
+
 	seedPasteUrlWithObject(t, "aB3x9Z1q")
 	doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
 		"code":     "aB3x9Z1q",

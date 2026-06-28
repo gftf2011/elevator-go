@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -59,8 +61,8 @@ func (g *S3PasteStorageGateway) Upload(id string, text string) (string, error) {
 }
 
 var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
-	pasteEnums.TEN_MINUTES: "ONE_DAY",
-	pasteEnums.ONE_HOUR:    "ONE_DAY",
+	pasteEnums.TEN_MINUTES: "TEN_MINUTES",
+	pasteEnums.ONE_HOUR:    "ONE_HOUR",
 	pasteEnums.ONE_DAY:     "ONE_DAY",
 	pasteEnums.ONE_WEEK:    "ONE_WEEK",
 	pasteEnums.TWO_WEEKS:   "TWO_WEEKS",
@@ -70,7 +72,10 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 	pasteEnums.ONE_YEAR:    "ONE_YEAR",
 }
 
-const maxUploadBytes = 2 * 1024 * 1024 // 2 MB
+const (
+	maxCompressedUploadBytes    = 512 * 1024      // 512 KB — S3 content-length-range
+	maxDecompressedContentBytes = 1 * 1024 * 1024 // 1 MB  — gzip bomb hard cap on read
+)
 
 func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, map[string]string, string, error) {
 	key := fmt.Sprintf("paste/%s_%s.txt", uuid.New().String(), id)
@@ -83,7 +88,7 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 		o.Conditions = []any{
 			map[string]string{"Content-Type": "text/plain"},
 			map[string]string{"Content-Encoding": "gzip"},
-			[]any{"content-length-range", 1, maxUploadBytes},
+			[]any{"content-length-range", 1, maxCompressedUploadBytes},
 		}
 	})
 	if err != nil {
@@ -95,6 +100,51 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 
 	objectUrl := fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key)
 	return req.URL, req.Values, objectUrl, nil
+}
+
+func (g *S3PasteStorageGateway) ObjectExists(objectUrl string) (bool, error) {
+	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
+
+	_, err := g.client.HeadObject(context.Background(), &s3.HeadObjectInput{
+		Bucket: aws.String(g.bucketName),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var notFound *s3types.NotFound
+		if errors.As(err, &notFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (g *S3PasteStorageGateway) CloneObject(sourceUrl string, code string) (string, error) {
+	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
+	sourceKey := strings.TrimPrefix(sourceUrl, prefix)
+	destKey := fmt.Sprintf("paste/final/%s.txt", code)
+
+	_, err := g.client.CopyObject(context.Background(), &s3.CopyObjectInput{
+		Bucket:     aws.String(g.bucketName),
+		CopySource: aws.String(g.bucketName + "/" + url.PathEscape(sourceKey)),
+		Key:        aws.String(destKey),
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, destKey), nil
+}
+
+func (g *S3PasteStorageGateway) DeleteObject(objectUrl string) error {
+	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
+	_, err := g.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+		Bucket: aws.String(g.bucketName),
+		Key:    aws.String(key),
+	})
+	return err
 }
 
 func (g *S3PasteStorageGateway) UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error {

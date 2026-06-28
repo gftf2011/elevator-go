@@ -1,6 +1,8 @@
 package pastemain
 
 import (
+	"time"
+
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 
@@ -26,6 +28,16 @@ func NewController(
 	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, s3PresignClient, bucketName, internalEndpoint)
 
 	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway, mediator)
+}
+
+func NewCleanupOrphanedPasteUrlsBatch(
+	maxAge time.Duration,
+	uow sharedPorts.UnitOfWork,
+) *pasteBatches.CleanupOrphanedPasteUrlsBatch {
+	return pasteBatches.NewCleanupOrphanedPasteUrlsBatch(
+		maxAge,
+		pasteUsecases.NewCleanupOrphanedPasteUrlsUseCase(uow),
+	)
 }
 
 func NewSeedPasteCodeBatch(

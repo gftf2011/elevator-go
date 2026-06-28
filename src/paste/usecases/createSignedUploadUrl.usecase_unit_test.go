@@ -24,10 +24,14 @@ func (m *mockPasteGateway) GetCounter() (*string, error) { return m.counter, m.g
 func (m *mockPasteGateway) SaveCounter(_ string) error   { return m.saveCounterErr }
 
 type mockPasteStorageGateway struct {
-	uploadUrl    string
-	uploadFields map[string]string
-	objectUrl    string
-	err          error
+	uploadUrl      string
+	uploadFields   map[string]string
+	objectUrl      string
+	err            error
+	objectNotFound bool
+	existsErr      error
+	cloneUrl       string
+	cloneErr       error
 }
 
 func (m *mockPasteStorageGateway) Upload(_ string, _ string) (string, error) { return "", nil }
@@ -37,6 +41,13 @@ func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) 
 func (m *mockPasteStorageGateway) UpdateObjectTags(_ string, _ pasteEnums.EXPIRATION_TYPE) error {
 	return m.err
 }
+func (m *mockPasteStorageGateway) ObjectExists(_ string) (bool, error) {
+	return !m.objectNotFound, m.existsErr
+}
+func (m *mockPasteStorageGateway) CloneObject(_ string, _ string) (string, error) {
+	return m.cloneUrl, m.cloneErr
+}
+func (m *mockPasteStorageGateway) DeleteObject(_ string) error { return nil }
 
 func newUow(userRepo *mockUserRepository, pasteUrlRepo *mockPasteUrlRepository) *mockUnitOfWork {
 	return &mockUnitOfWork{userRepo: userRepo, pasteRepo: &mockPasteRepository{}, pasteUrlRepo: pasteUrlRepo}

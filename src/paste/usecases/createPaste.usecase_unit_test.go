@@ -41,15 +41,20 @@ func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error                 {
 func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return m.existing, m.findErr }
 
 type mockPasteUrlRepository struct {
-	pasteUrl *pasteRepositories.PasteUrl
-	saveErr  error
-	findErr  error
+	pasteUrl      *pasteRepositories.PasteUrl
+	saveErr       error
+	findErr       error
+	updatePathErr error
 }
 
-func (m *mockPasteUrlRepository) Save(_ pasteRepositories.PasteUrl) error             { return m.saveErr }
+func (m *mockPasteUrlRepository) Save(_ pasteRepositories.PasteUrl) error { return m.saveErr }
 func (m *mockPasteUrlRepository) FindByCode(_ string) (*pasteRepositories.PasteUrl, error) {
 	return m.pasteUrl, m.findErr
 }
+func (m *mockPasteUrlRepository) UpdateBucketPath(_ string, _ string) error {
+	return m.updatePathErr
+}
+func (m *mockPasteUrlRepository) DeleteOrphanedBefore(_ time.Time) (int64, error) { return 0, nil }
 
 type mockUnitOfWork struct {
 	pasteRepo    *mockPasteRepository
@@ -66,6 +71,7 @@ var validPasteUrl = &pasteRepositories.PasteUrl{
 	ID:         uuid.MustParse("00000000-0000-0000-0000-000000000001"),
 	Code:       "aB3x9Z1q",
 	BucketPath: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+	UserID:     "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
 }
 
 var validUser = &userDomain.User{
@@ -202,6 +208,108 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 	}
 	if err.Error() != "database error" {
 		t.Errorf("expected error %q, got %q", "database error", err.Error())
+	}
+}
+
+func TestCreatePaste_WhenCodeBelongsToDifferentUser_ThenShouldReturnError(t *testing.T) {
+	otherUserPasteUrl := &pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse("00000000-0000-0000-0000-000000000002"),
+		Code:       "aB3x9Z1q",
+		BucketPath: "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+		UserID:     "different-user-id",
+	}
+	uc := NewCreatePasteUseCase(
+		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: otherUserPasteUrl}, &mockPasteRepository{}),
+		&mockPasteStorageGateway{},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when code belongs to different user, got nil")
+	}
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.Unauthorized {
+		t.Errorf("expected error code Unauthorized, got %d", ucErr.Code)
+	}
+}
+
+func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreatePasteUseCase(
+		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		&mockPasteStorageGateway{objectNotFound: true},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when object does not exist, got nil")
+	}
+	var ucErr *sharedErrors.UseCaseError
+	if !errors.As(err, &ucErr) {
+		t.Fatalf("expected UseCaseError, got %T", err)
+	}
+	if ucErr.Code != sharedErrors.NotFound {
+		t.Errorf("expected error code NotFound, got %d", ucErr.Code)
+	}
+}
+
+func TestCreatePaste_WhenCloneObjectFails_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreatePasteUseCase(
+		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
+		&mockPasteStorageGateway{cloneErr: errors.New("clone error")},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when clone fails, got nil")
+	}
+	if err.Error() != "clone error" {
+		t.Errorf("expected error %q, got %q", "clone error", err.Error())
+	}
+}
+
+func TestCreatePaste_WhenUpdateBucketPathFails_ThenShouldReturnError(t *testing.T) {
+	uc := NewCreatePasteUseCase(
+		newUowWith(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{pasteUrl: validPasteUrl, updatePathErr: errors.New("path update error")}, &mockPasteRepository{}),
+		&mockPasteStorageGateway{},
+		&mockMediator{},
+	)
+
+	_, err := uc.Execute(CreatePasteInput{
+		Code:           "aB3x9Z1q",
+		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		ExpirationType: pasteEnums.NEVER,
+		Exposure:       pasteDomain.PUBLIC,
+	})
+
+	if err == nil {
+		t.Fatal("expected error when UpdateBucketPath fails, got nil")
+	}
+	if err.Error() != "path update error" {
+		t.Errorf("expected error %q, got %q", "path update error", err.Error())
 	}
 }
 

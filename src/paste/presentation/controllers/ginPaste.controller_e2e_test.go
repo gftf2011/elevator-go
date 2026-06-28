@@ -272,6 +272,8 @@ func seedPasteUrlWithObject(t *testing.T, code string) {
 		ID:         uuid.New(),
 		Code:       code,
 		BucketPath: objectUrl,
+		UserID:     e2eUserID,
+		CreatedAt:  time.Now(),
 	})
 	if err != nil {
 		t.Fatalf("failed to seed paste url: %v", err)
@@ -484,8 +486,11 @@ func TestCreatePaste_WhenSuccessfulWithFullParams_ThenShouldReturn201(t *testing
 	if body["Folder"] != "my-folder" {
 		t.Errorf("expected Folder %q, got %v", "my-folder", body["Folder"])
 	}
-	if body["Password"] == nil {
-		t.Error("expected Password to be set, got nil")
+	if _, ok := body["Password"]; ok {
+		t.Error("expected Password to be absent from response, but it was present")
+	}
+	if _, ok := body["Salt"]; ok {
+		t.Error("expected Salt to be absent from response, but it was present")
 	}
 	tags, ok := body["Tags"].([]any)
 	if !ok || len(tags) != 2 {

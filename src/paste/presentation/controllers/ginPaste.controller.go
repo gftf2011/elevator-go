@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	pasteDomain "paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
@@ -38,17 +39,43 @@ func NewPasteController(
 }
 
 type createSignedUploadUrlRequest struct {
-	ExpirationSeconds int64 `json:"expiration_seconds" binding:"required,min=1"`
+	ExpirationSeconds int64 `json:"expiration_seconds" binding:"required,min=1,max=86400"`
 }
 
 type createPasteRequest struct {
 	Code           string                     `json:"code" binding:"required"`
 	Title          *string                    `json:"title"`
-	ExpirationType pasteEnums.EXPIRATION_TYPE `json:"expiration_type"`
-	Exposure       pasteDomain.EXPOSURE       `json:"exposure"`
+	ExpirationType pasteEnums.EXPIRATION_TYPE `json:"expiration_type" binding:"min=0,max=10"`
+	Exposure       pasteDomain.EXPOSURE       `json:"exposure" binding:"min=0,max=2"`
 	Folder         *string                    `json:"folder"`
 	Password       *string                    `json:"password"`
 	Tags           *[]string                  `json:"tags"`
+}
+
+type pasteResponse struct {
+	ID             uuid.UUID                  `json:"ID"`
+	Code           string                     `json:"Code"`
+	UserId         string                     `json:"UserId"`
+	Title          *string                    `json:"Title"`
+	CreatedAt      time.Time                  `json:"CreatedAt"`
+	ExpirationType pasteEnums.EXPIRATION_TYPE `json:"ExpirationType"`
+	Exposure       pasteDomain.EXPOSURE       `json:"Exposure"`
+	Folder         *string                    `json:"Folder"`
+	Tags           *[]string                  `json:"Tags"`
+}
+
+func toPasteResponse(p *pasteDomain.Paste) pasteResponse {
+	return pasteResponse{
+		ID:             p.ID,
+		Code:           p.Code,
+		UserId:         p.UserId,
+		Title:          p.Title,
+		CreatedAt:      p.CreatedAt,
+		ExpirationType: p.ExpirationType,
+		Exposure:       p.Exposure,
+		Folder:         p.Folder,
+		Tags:           p.Tags,
+	}
 }
 
 func (c *PasteController) CreateSignedUploadUrl(ctx *gin.Context) {
@@ -100,7 +127,7 @@ func (c *PasteController) CreatePaste(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, output.Paste)
+	ctx.JSON(http.StatusCreated, toPasteResponse(output.Paste))
 }
 
 func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, middlewares ...gin.HandlerFunc) {

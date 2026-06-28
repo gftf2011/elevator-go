@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
@@ -23,6 +24,7 @@ const (
 	testID         = "00000000-0000-0000-0000-000000000001"
 	testPasteCode  = "aB3x9Z1q"
 	testBucketPath = "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt"
+	testUserID     = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 )
 
 func TestMain(m *testing.M) {
@@ -75,6 +77,10 @@ func TestMain(m *testing.M) {
 		panic(fmt.Sprintf("failed to migrate paste_urls table: %v", err))
 	}
 
+	if err := testDB.Exec(`CREATE TABLE IF NOT EXISTS pastes (code VARCHAR NOT NULL PRIMARY KEY)`).Error; err != nil {
+		panic(fmt.Sprintf("failed to create stub pastes table: %v", err))
+	}
+
 	os.Exit(m.Run())
 }
 
@@ -93,6 +99,19 @@ func truncatePasteUrls(t *testing.T) {
 	}
 }
 
+func saveTestPasteUrl(t *testing.T, repo *GormPasteUrlRepository, id, code, userID string, createdAt time.Time) {
+	t.Helper()
+	if err := repo.Save(pasteRepositories.PasteUrl{
+		ID:         uuid.MustParse(id),
+		Code:       code,
+		BucketPath: testBucketPath,
+		UserID:     userID,
+		CreatedAt:  createdAt,
+	}); err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+}
+
 func TestSave_WhenPasteUrlIsValid_ThenShouldPersistWithoutError(t *testing.T) {
 	truncatePasteUrls(t)
 
@@ -102,6 +121,8 @@ func TestSave_WhenPasteUrlIsValid_ThenShouldPersistWithoutError(t *testing.T) {
 		ID:         uuid.MustParse(testID),
 		Code:       testPasteCode,
 		BucketPath: testBucketPath,
+		UserID:     testUserID,
+		CreatedAt:  time.Now(),
 	})
 
 	if err != nil {
@@ -114,18 +135,14 @@ func TestSave_WhenPasteCodeAlreadyExists_ThenShouldReturnError(t *testing.T) {
 
 	repo := NewGormPasteUrlRepository(testDB)
 
-	if err := repo.Save(pasteRepositories.PasteUrl{
-		ID:         uuid.MustParse(testID),
-		Code:       testPasteCode,
-		BucketPath: testBucketPath,
-	}); err != nil {
-		t.Fatalf("unexpected error on first Save: %v", err)
-	}
+	saveTestPasteUrl(t, repo, testID, testPasteCode, testUserID, time.Now())
 
 	err := repo.Save(pasteRepositories.PasteUrl{
 		ID:         uuid.MustParse("00000000-0000-0000-0000-000000000002"),
 		Code:       testPasteCode,
 		BucketPath: testBucketPath,
+		UserID:     testUserID,
+		CreatedAt:  time.Now(),
 	})
 	if err == nil {
 		t.Fatal("expected error on duplicate paste_code Save, got nil")
@@ -136,14 +153,9 @@ func TestFindByCode_WhenPasteUrlExists_ThenShouldReturnCorrectFields(t *testing.
 	truncatePasteUrls(t)
 
 	repo := NewGormPasteUrlRepository(testDB)
+	createdAt := time.Now().UTC().Truncate(time.Millisecond)
 
-	if err := repo.Save(pasteRepositories.PasteUrl{
-		ID:         uuid.MustParse(testID),
-		Code:       testPasteCode,
-		BucketPath: testBucketPath,
-	}); err != nil {
-		t.Fatalf("unexpected error on Save: %v", err)
-	}
+	saveTestPasteUrl(t, repo, testID, testPasteCode, testUserID, createdAt)
 
 	found, err := repo.FindByCode(testPasteCode)
 	if err != nil {
@@ -161,6 +173,9 @@ func TestFindByCode_WhenPasteUrlExists_ThenShouldReturnCorrectFields(t *testing.
 	if found.BucketPath != testBucketPath {
 		t.Errorf("expected BucketPath %q, got %q", testBucketPath, found.BucketPath)
 	}
+	if found.UserID != testUserID {
+		t.Errorf("expected UserID %q, got %q", testUserID, found.UserID)
+	}
 }
 
 func TestFindByCode_WhenPasteUrlDoesNotExist_ThenShouldReturnNil(t *testing.T) {
@@ -174,5 +189,46 @@ func TestFindByCode_WhenPasteUrlDoesNotExist_ThenShouldReturnNil(t *testing.T) {
 	}
 	if found != nil {
 		t.Errorf("expected nil for non-existent paste url, got %v", found)
+	}
+}
+
+func TestDeleteOrphanedBefore_WhenOrphanedRecordsExist_ThenShouldDeleteThem(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+	old := time.Now().Add(-2 * time.Hour)
+
+	saveTestPasteUrl(t, repo, testID, testPasteCode, testUserID, old)
+
+	deleted, err := repo.DeleteOrphanedBefore(time.Now())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if deleted != 1 {
+		t.Errorf("expected 1 deleted row, got %d", deleted)
+	}
+
+	found, err := repo.FindByCode(testPasteCode)
+	if err != nil {
+		t.Fatalf("unexpected error on FindByCode after delete: %v", err)
+	}
+	if found != nil {
+		t.Error("expected record to be deleted, but it still exists")
+	}
+}
+
+func TestDeleteOrphanedBefore_WhenRecordIsRecent_ThenShouldNotDelete(t *testing.T) {
+	truncatePasteUrls(t)
+
+	repo := NewGormPasteUrlRepository(testDB)
+
+	saveTestPasteUrl(t, repo, testID, testPasteCode, testUserID, time.Now())
+
+	deleted, err := repo.DeleteOrphanedBefore(time.Now().Add(-1 * time.Hour))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if deleted != 0 {
+		t.Errorf("expected 0 deleted rows for recent record, got %d", deleted)
 	}
 }

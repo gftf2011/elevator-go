@@ -62,6 +62,9 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		if pasteUrl == nil {
 			return sharedErrors.New(sharedErrors.NotFound, "paste url not found")
 		}
+		if pasteUrl.UserID != input.UserID {
+			return sharedErrors.New(sharedErrors.Unauthorized, "paste code does not belong to this user")
+		}
 		bucketPath = pasteUrl.BucketPath
 
 		existing, err := uow.PasteRepository().FindByCode(input.Code)
@@ -72,6 +75,25 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 			return sharedErrors.New(sharedErrors.Conflict, "paste code already in use")
 		}
 
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	exists, err := uc.storageGateway.ObjectExists(bucketPath)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, sharedErrors.New(sharedErrors.NotFound, "paste content not found")
+	}
+
+	finalUrl, err := uc.storageGateway.CloneObject(bucketPath, input.Code)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
 		p, err := domain.Paste{}.New(
 			input.Code,
 			input.UserID,
@@ -91,12 +113,13 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		}
 
 		paste = p
-		return nil
+		return uow.PasteUrlRepository().UpdateBucketPath(input.Code, finalUrl)
 	}); err != nil {
+		_ = uc.storageGateway.DeleteObject(finalUrl)
 		return nil, err
 	}
 
-	if err := uc.storageGateway.UpdateObjectTags(bucketPath, input.ExpirationType); err != nil {
+	if err := uc.storageGateway.UpdateObjectTags(finalUrl, input.ExpirationType); err != nil {
 		return nil, err
 	}
 

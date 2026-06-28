@@ -142,3 +142,146 @@ Authorization: Bearer {{token}}
   "folder": "my-folder",
   "tags": ["go", "test"]
 }
+
+###########################################################################
+### [Fix #1] Step 1 — Create signed upload URL (no upload will follow) ###
+###########################################################################
+# @name fix1UploadUrl
+POST {{baseUrl}}/paste/create/upload-url
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "expiration_seconds": 900
+}
+
+###########################################################################
+### [Fix #1] Step 2 — Try to create paste without uploading (expects 404) ###
+### S3 object does not exist yet, so CreatePaste must reject the request. ###
+###########################################################################
+POST {{baseUrl}}/paste/create
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "code": "{{fix1UploadUrl.response.body.code}}",
+  "expiration_type": 0,
+  "exposure": 0
+}
+
+###########################################################################
+### [Fix #4] Step 1 — Create signed upload URL                        ###
+###########################################################################
+# @name fix4UploadUrl
+POST {{baseUrl}}/paste/create/upload-url
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "expiration_seconds": 900
+}
+
+###########################################################################
+### [Fix #4] Step 2 — Upload original content to presigned URL         ###
+###########################################################################
+POST {{fix4UploadUrl.response.body.upload_url}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="key"
+
+{{fix4UploadUrl.response.body.upload_fields.key}}
+--boundary
+Content-Disposition: form-data; name="Content-Type"
+
+text/plain
+--boundary
+Content-Disposition: form-data; name="Content-Encoding"
+
+gzip
+--boundary
+Content-Disposition: form-data; name="policy"
+
+{{fix4UploadUrl.response.body.upload_fields.policy}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Algorithm"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Credential"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Credential}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Date"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Date}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Signature"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Signature}}
+--boundary
+Content-Disposition: form-data; name="file"; filename="paste.txt.gz"
+Content-Type: application/gzip
+
+< ./testing/paste.txt.gz
+--boundary--
+
+###########################################################################
+### [Fix #4] Step 3 — Finalize paste (clone moves content to final key) ###
+###########################################################################
+POST {{baseUrl}}/paste/create
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "code": "{{fix4UploadUrl.response.body.code}}",
+  "expiration_type": 0,
+  "exposure": 0
+}
+
+###########################################################################
+### [Fix #4] Step 4 — Re-upload to original key (attack simulation)    ###
+### Expects 204: S3 accepts the write, but the paste now points to      ###
+### paste/final/{code}.txt so this overwrite has no effect.             ###
+###########################################################################
+POST {{fix4UploadUrl.response.body.upload_url}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="key"
+
+{{fix4UploadUrl.response.body.upload_fields.key}}
+--boundary
+Content-Disposition: form-data; name="Content-Type"
+
+text/plain
+--boundary
+Content-Disposition: form-data; name="Content-Encoding"
+
+gzip
+--boundary
+Content-Disposition: form-data; name="policy"
+
+{{fix4UploadUrl.response.body.upload_fields.policy}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Algorithm"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Credential"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Credential}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Date"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Date}}
+--boundary
+Content-Disposition: form-data; name="X-Amz-Signature"
+
+{{fix4UploadUrl.response.body.upload_fields.X-Amz-Signature}}
+--boundary
+Content-Disposition: form-data; name="file"; filename="paste-large.txt.gz"
+Content-Type: application/gzip
+
+< ./testing/paste-large.txt.gz
+--boundary--

@@ -43,11 +43,6 @@ func NewCreateSignedUploadUrlUseCase(
 func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput) (*CreateSignedUploadUrlOutput, error) {
 	code := uc.pasteGateway.GetId()
 
-	uploadUrl, uploadFields, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
-	if err != nil {
-		return nil, err
-	}
-
 	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
 		user, err := uow.UserRepository().FindById(input.UserID)
 		if err != nil {
@@ -56,11 +51,23 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 		if user == nil {
 			return sharedErrors.New(sharedErrors.NotFound, "user not found")
 		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 
+	uploadUrl, uploadFields, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
 		return uow.PasteUrlRepository().Save(pasteRepositories.PasteUrl{
 			ID:         uuid.New(),
 			Code:       code,
 			BucketPath: objectUrl,
+			UserID:     input.UserID,
+			CreatedAt:  time.Now(),
 		})
 	}); err != nil {
 		return nil, err

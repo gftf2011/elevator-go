@@ -266,7 +266,7 @@ func seedPasteUrlWithObject(t *testing.T, code string) {
 		t.Fatalf("failed to upload object to minio: %v", err)
 	}
 
-	objectUrl := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", testBucket, testRegion, key)
+	objectUrl := fmt.Sprintf("%s/%s/%s", testMinioEndpoint, testBucket, key)
 
 	err := infraPasteUrlRepo.NewGormPasteUrlRepository(testDB).Save(pasteRepositories.PasteUrl{
 		ID:         uuid.New(),
@@ -335,8 +335,12 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSign
 	if body["code"] == "" || body["code"] == nil {
 		t.Error("expected non-empty code in response")
 	}
-	if body["signed_url"] == "" || body["signed_url"] == nil {
-		t.Error("expected non-empty signed_url in response")
+	if body["upload_url"] == "" || body["upload_url"] == nil {
+		t.Error("expected non-empty upload_url in response")
+	}
+	uploadFields, ok := body["upload_fields"].(map[string]any)
+	if !ok || len(uploadFields) == 0 {
+		t.Error("expected non-empty upload_fields in response")
 	}
 }
 

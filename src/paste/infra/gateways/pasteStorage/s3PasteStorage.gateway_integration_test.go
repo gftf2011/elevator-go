@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -105,7 +106,7 @@ func TestUpload_WhenTextIsProvided_ThenShouldReturnCorrectURL(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	expected := fmt.Sprintf("https://%s.s3.us-east-1.amazonaws.com/paste/aB3x9Z1q.txt", testBucketName)
+	expected := fmt.Sprintf("%s/%s/paste/aB3x9Z1q.txt", testEndpoint, testBucketName)
 	if url != expected {
 		t.Errorf("expected URL %q, got %q", expected, url)
 	}
@@ -308,9 +309,8 @@ func TestUpdateObjectTags_WhenCalled_ThenShouldSetLinkedTagAndExpirationType(t *
 		t.Fatalf("unexpected error updating tags: %v", err)
 	}
 
-	region := testS3Client.Options().Region
-	prefix := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", testBucketName, region)
-	key := objectUrl[len(prefix):]
+	prefix := fmt.Sprintf("%s/%s/", testEndpoint, testBucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
 
 	tagging, err := testS3Client.GetObjectTagging(context.Background(), &s3.GetObjectTaggingInput{
 		Bucket: aws.String(testBucketName),

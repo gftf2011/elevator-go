@@ -16,9 +16,9 @@ export const options = {
     },
   },
   thresholds: {
-    'http_req_duration{name:create_upload_url}': ['p(95)<100'],
-    'http_req_duration{name:put_content}':        ['p(95)<600'],
-    'http_req_duration{name:finalize}':           ['p(95)<900'],
+    'http_req_duration{name:create_upload_url}': ['p(95)<50'],
+    'http_req_duration{name:put_content}':        ['p(95)<500'],
+    'http_req_duration{name:finalize}':           ['p(95)<500'],
     http_req_failed:                              ['rate<0.01'],
   },
 };

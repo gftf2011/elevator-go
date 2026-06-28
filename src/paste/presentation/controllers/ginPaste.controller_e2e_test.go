@@ -378,23 +378,6 @@ func TestCreateSignedUploadUrl_WhenExpirationSecondsIsZero_ThenShouldReturn400(t
 	}
 }
 
-func TestCreateSignedUploadUrl_WhenUserNotFound_ThenShouldReturn404(t *testing.T) {
-	skipIfShort(t)
-	truncateAll(t)
-
-	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
-		"expiration_seconds": 60,
-	})
-
-	if w.Code != http.StatusNotFound {
-		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
-	}
-	body := decodeBody(t, w)
-	if body["error"] != "user not found" {
-		t.Errorf("expected error %q, got %v", "user not found", body["error"])
-	}
-}
-
 func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSignedUrl(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
@@ -440,23 +423,6 @@ func TestCreatePaste_WhenCodeIsMissing_ThenShouldReturn400(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
-	}
-}
-
-func TestCreatePaste_WhenUserNotFound_ThenShouldReturn404(t *testing.T) {
-	skipIfShort(t)
-	truncateAll(t)
-
-	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
-		"code": "aB3x9Z1q",
-	})
-
-	if w.Code != http.StatusNotFound {
-		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
-	}
-	body := decodeBody(t, w)
-	if body["error"] != "user not found" {
-		t.Errorf("expected error %q, got %v", "user not found", body["error"])
 	}
 }
 

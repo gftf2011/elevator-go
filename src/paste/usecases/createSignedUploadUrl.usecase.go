@@ -7,7 +7,6 @@ import (
 
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
-	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -41,19 +40,6 @@ func NewCreateSignedUploadUrlUseCase(
 
 func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput) (*CreateSignedUploadUrlOutput, error) {
 	code := uc.pasteGateway.GetId()
-
-	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
-		user, err := uow.UserRepository().FindById(input.UserID)
-		if err != nil {
-			return err
-		}
-		if user == nil {
-			return sharedErrors.New(sharedErrors.NotFound, "user not found")
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
 
 	uploadUrl, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
 	if err != nil {

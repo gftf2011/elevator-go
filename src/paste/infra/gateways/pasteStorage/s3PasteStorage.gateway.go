@@ -13,9 +13,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/google/uuid"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 )
 
 type S3PasteStorageGateway struct {
@@ -89,24 +91,6 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 	return req.URL, objectUrl, nil
 }
 
-func (g *S3PasteStorageGateway) ObjectExists(objectUrl string) (bool, error) {
-	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
-	key := strings.TrimPrefix(objectUrl, prefix)
-
-	_, err := g.client.HeadObject(context.Background(), &s3.HeadObjectInput{
-		Bucket: aws.String(g.bucketName),
-		Key:    aws.String(key),
-	})
-	if err != nil {
-		var notFound *s3types.NotFound
-		if errors.As(err, &notFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
-
 func (g *S3PasteStorageGateway) CloneObject(sourceUrl string, code string) (string, error) {
 	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
 	sourceKey := strings.TrimPrefix(sourceUrl, prefix)
@@ -118,6 +102,10 @@ func (g *S3PasteStorageGateway) CloneObject(sourceUrl string, code string) (stri
 		Key:        aws.String(destKey),
 	})
 	if err != nil {
+		var apiErr smithy.APIError
+		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchKey" {
+			return "", pasteGateways.ErrSourceObjectNotFound
+		}
 		return "", err
 	}
 

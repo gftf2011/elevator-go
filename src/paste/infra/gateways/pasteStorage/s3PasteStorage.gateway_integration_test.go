@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 )
 
 var testS3Client *s3.Client
@@ -92,6 +94,17 @@ func skipIfShort(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
+}
+
+func objectExistsRaw(t *testing.T, objectUrl string) bool {
+	t.Helper()
+	prefix := fmt.Sprintf("%s/%s/", testEndpoint, testBucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
+	_, err := testS3Client.HeadObject(context.Background(), &s3.HeadObjectInput{
+		Bucket: aws.String(testBucketName),
+		Key:    aws.String(key),
+	})
+	return err == nil
 }
 
 // --- Upload ---
@@ -261,11 +274,7 @@ func TestGetSignedUploadUrl_WhenFilePut_ThenShouldUploadSuccessfully(t *testing.
 		t.Fatalf("expected 200 on PUT, got %d: %s", resp.StatusCode, body)
 	}
 
-	exists, err := gw.ObjectExists(objectUrl)
-	if err != nil {
-		t.Fatalf("unexpected error checking existence: %v", err)
-	}
-	if !exists {
+	if !objectExistsRaw(t, objectUrl) {
 		t.Error("expected object to exist after PUT upload")
 	}
 }
@@ -309,44 +318,6 @@ func TestGetSignedDownloadUrl_WhenObjectExists_ThenShouldReturnAccessibleUrl(t *
 	}
 }
 
-// --- ObjectExists ---
-
-func TestObjectExists_WhenObjectDoesNotExist_ThenShouldReturnFalse(t *testing.T) {
-	skipIfShort(t)
-
-	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
-
-	nonExistentUrl := fmt.Sprintf("%s/%s/paste/does-not-exist.txt", testEndpoint, testBucketName)
-	exists, err := gw.ObjectExists(nonExistentUrl)
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if exists {
-		t.Error("expected false for non-existent object, got true")
-	}
-}
-
-func TestObjectExists_WhenObjectExists_ThenShouldReturnTrue(t *testing.T) {
-	skipIfShort(t)
-
-	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
-
-	objectUrl, err := gw.Upload("existsCheck01", "hello world")
-	if err != nil {
-		t.Fatalf("unexpected error uploading: %v", err)
-	}
-
-	exists, err := gw.ObjectExists(objectUrl)
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !exists {
-		t.Error("expected true for existing object, got false")
-	}
-}
-
 // --- CloneObject ---
 
 func TestCloneObject_WhenSourceExists_ThenShouldReturnFinalUrlAndObjectShouldBeAccessible(t *testing.T) {
@@ -370,12 +341,22 @@ func TestCloneObject_WhenSourceExists_ThenShouldReturnFinalUrlAndObjectShouldBeA
 		t.Errorf("expected final URL %q, got %q", expected, finalUrl)
 	}
 
-	exists, err := gw.ObjectExists(finalUrl)
-	if err != nil {
-		t.Fatalf("unexpected error checking existence of clone: %v", err)
-	}
-	if !exists {
+	if !objectExistsRaw(t, finalUrl) {
 		t.Error("expected cloned object to exist at final URL")
+	}
+}
+
+func TestCloneObject_WhenSourceDoesNotExist_ThenShouldReturnErrSourceObjectNotFound(t *testing.T) {
+	skipIfShort(t)
+
+	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
+
+	nonExistentUrl := fmt.Sprintf("%s/%s/paste/does-not-exist.txt", testEndpoint, testBucketName)
+
+	_, err := gw.CloneObject(nonExistentUrl, "someCode")
+
+	if !errors.Is(err, pasteGateways.ErrSourceObjectNotFound) {
+		t.Errorf("expected ErrSourceObjectNotFound, got %v", err)
 	}
 }
 
@@ -395,11 +376,7 @@ func TestDeleteObject_WhenObjectExists_ThenShouldRemoveIt(t *testing.T) {
 		t.Fatalf("unexpected error deleting: %v", err)
 	}
 
-	exists, err := gw.ObjectExists(objectUrl)
-	if err != nil {
-		t.Fatalf("unexpected error checking existence: %v", err)
-	}
-	if exists {
+	if objectExistsRaw(t, objectUrl) {
 		t.Error("expected object to be deleted, but it still exists")
 	}
 }

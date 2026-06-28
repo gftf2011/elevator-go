@@ -2,10 +2,12 @@ package controllers
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -207,6 +209,21 @@ func skipIfShort(t *testing.T) {
 	}
 }
 
+func doRequestWithHeaders(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if body != nil {
+		json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	testRouter.ServeHTTP(w, req)
+	return w
+}
+
 func doRequest(method, path string, body any) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	if body != nil {
@@ -251,17 +268,65 @@ func seedUser(t *testing.T) {
 	}
 }
 
+// seedCompletePaste seeds an S3 object at the final key, a paste_url record pointing
+// to it, and a paste record — ready for GetPaste to serve.
+func seedCompletePaste(t *testing.T, code string) {
+	t.Helper()
+	finalKey := fmt.Sprintf("paste/final/%s.txt", code)
+
+	var finalBuf bytes.Buffer
+	finalGz := gzip.NewWriter(&finalBuf)
+	finalGz.Write([]byte("seeded paste content"))
+	finalGz.Close()
+
+	if _, err := testS3.PutObject(context.Background(), &s3.PutObjectInput{
+		Bucket:          aws.String(testBucket),
+		Key:             aws.String(finalKey),
+		Body:            bytes.NewReader(finalBuf.Bytes()),
+		ContentType:     aws.String("text/plain"),
+		ContentEncoding: aws.String("gzip"),
+	}); err != nil {
+		t.Fatalf("failed to upload final object to minio: %v", err)
+	}
+
+	finalUrl := fmt.Sprintf("%s/%s/%s", testMinioEndpoint, testBucket, finalKey)
+
+	if err := infraPasteUrlRepo.NewGormPasteUrlRepository(testDB).Save(pasteRepositories.PasteUrl{
+		ID:         uuid.New(),
+		Code:       code,
+		BucketPath: finalUrl,
+		UserID:     e2eUserID,
+		CreatedAt:  time.Now(),
+	}); err != nil {
+		t.Fatalf("failed to seed paste url: %v", err)
+	}
+
+	paste, err := pasteDomain.Paste{}.New(code, e2eUserID, nil, nil, pasteDomain.PUBLIC, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to build paste: %v", err)
+	}
+	if err := infraPasteRepo.NewGormPasteRepository(testDB).Save(paste); err != nil {
+		t.Fatalf("failed to seed paste: %v", err)
+	}
+}
+
 // seedPasteUrlWithObject uploads a real object to MinIO and inserts the corresponding
 // paste_url record so that CreatePaste can find it and tag it.
 func seedPasteUrlWithObject(t *testing.T, code string) {
 	t.Helper()
 	key := fmt.Sprintf("paste/preseeded_%s.txt", code)
 
+	var seedBuf bytes.Buffer
+	seedGz := gzip.NewWriter(&seedBuf)
+	seedGz.Write([]byte("hello"))
+	seedGz.Close()
+
 	if _, err := testS3.PutObject(context.Background(), &s3.PutObjectInput{
-		Bucket:      aws.String(testBucket),
-		Key:         aws.String(key),
-		Body:        bytes.NewReader([]byte("hello")),
-		ContentType: aws.String("text/plain"),
+		Bucket:          aws.String(testBucket),
+		Key:             aws.String(key),
+		Body:            bytes.NewReader(seedBuf.Bytes()),
+		ContentType:     aws.String("text/plain"),
+		ContentEncoding: aws.String("gzip"),
 	}); err != nil {
 		t.Fatalf("failed to upload object to minio: %v", err)
 	}
@@ -340,9 +405,8 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSign
 	if body["upload_url"] == "" || body["upload_url"] == nil {
 		t.Error("expected non-empty upload_url in response")
 	}
-	uploadFields, ok := body["upload_fields"].(map[string]any)
-	if !ok || len(uploadFields) == 0 {
-		t.Error("expected non-empty upload_fields in response")
+	if _, present := body["upload_fields"]; present {
+		t.Error("upload_fields should not be present in response")
 	}
 }
 
@@ -495,5 +559,100 @@ func TestCreatePaste_WhenSuccessfulWithFullParams_ThenShouldReturn201(t *testing
 	tags, ok := body["Tags"].([]any)
 	if !ok || len(tags) != 2 {
 		t.Errorf("expected 2 tags, got %v", body["Tags"])
+	}
+}
+
+// --- GetPaste ---
+
+func TestGetPaste_WhenPasteNotFound_ThenShouldReturn404(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/notExist", nil)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+}
+
+func TestGetPaste_WhenSuccessful_ThenShouldReturnPasteAndDownloadUrl(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+	seedCompletePaste(t, "aB3x9Z1q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/aB3x9Z1q", nil)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	body := decodeBody(t, w)
+
+	paste, ok := body["paste"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected paste object in response, got %T", body["paste"])
+	}
+	if paste["Code"] != "aB3x9Z1q" {
+		t.Errorf("expected Code %q, got %v", "aB3x9Z1q", paste["Code"])
+	}
+
+	downloadUrl, ok := body["download_url"].(string)
+	if !ok || downloadUrl == "" {
+		t.Fatalf("expected non-empty download_url in response")
+	}
+
+	resp, err := http.Get(downloadUrl)
+	if err != nil {
+		t.Fatalf("failed to fetch download URL: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 from download URL, got %d", resp.StatusCode)
+	}
+	content, _ := io.ReadAll(resp.Body)
+	if string(content) != "seeded paste content" {
+		t.Errorf("expected content %q, got %q", "seeded paste content", string(content))
+	}
+}
+
+func TestGetPaste_WhenPasswordRequired_ThenNoPasswordShouldReturn401(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+
+	// create paste with password via the API flow
+	seedPasteUrlWithObject(t, "aB3x9Z1q")
+	doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code":     "aB3x9Z1q",
+		"exposure": pasteDomain.PUBLIC,
+		"password": "Secret@123",
+	})
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/aB3x9Z1q", nil)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected status %d, got %d", http.StatusUnauthorized, w.Code)
+	}
+}
+
+func TestGetPaste_WhenPasswordRequired_ThenCorrectPasswordShouldReturn200(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+	seedUser(t)
+	seedPasteUrlWithObject(t, "aB3x9Z1q")
+	doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
+		"code":     "aB3x9Z1q",
+		"exposure": pasteDomain.PUBLIC,
+		"password": "Secret@123",
+	})
+
+	w := doRequestWithHeaders(http.MethodGet, "/api/v1/paste/aB3x9Z1q", nil, map[string]string{
+		"X-Paste-Password": "Secret@123",
+	})
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
 	}
 }

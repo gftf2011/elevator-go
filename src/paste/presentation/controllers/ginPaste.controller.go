@@ -20,6 +20,7 @@ import (
 type PasteController struct {
 	createPasteUseCase           *usecases.CreatePasteUseCase
 	createSignedUploadUrlUseCase *usecases.CreateSignedUploadUrlUseCase
+	getPasteUseCase              *usecases.GetPasteUseCase
 }
 
 func NewPasteController(
@@ -35,6 +36,7 @@ func NewPasteController(
 		createSignedUploadUrlUseCase: usecases.NewCreateSignedUploadUrlUseCase(
 			uow, pasteGateway, storageGateway,
 		),
+		getPasteUseCase: usecases.NewGetPasteUseCase(uow, storageGateway),
 	}
 }
 
@@ -97,9 +99,8 @@ func (c *PasteController) CreateSignedUploadUrl(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusCreated, gin.H{
-		"code":          output.Code,
-		"upload_url":    output.UploadUrl,
-		"upload_fields": output.UploadFields,
+		"code":       output.Code,
+		"upload_url": output.UploadUrl,
 	})
 }
 
@@ -130,10 +131,36 @@ func (c *PasteController) CreatePaste(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, toPasteResponse(output.Paste))
 }
 
+func (c *PasteController) GetPaste(ctx *gin.Context) {
+	code := ctx.Param("code")
+	userID := ctx.GetString("userID")
+
+	var password *string
+	if p := ctx.GetHeader("X-Paste-Password"); p != "" {
+		password = &p
+	}
+
+	output, err := c.getPasteUseCase.Execute(usecases.GetPasteInput{
+		Code:     code,
+		UserID:   userID,
+		Password: password,
+	})
+	if err != nil {
+		writeUseCaseError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"paste":        toPasteResponse(output.Paste),
+		"download_url": output.DownloadUrl,
+	})
+}
+
 func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, middlewares ...gin.HandlerFunc) {
 	v1 := router.Group("/v1/paste", middlewares...)
 	v1.POST("create/upload-url", c.CreateSignedUploadUrl)
 	v1.POST("create", c.CreatePaste)
+	v1.GET(":code", c.GetPaste)
 }
 
 var statusMap = map[sharedErrors.Code]int{

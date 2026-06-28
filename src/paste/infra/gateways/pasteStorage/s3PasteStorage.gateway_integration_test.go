@@ -7,10 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strings"
-	"mime/multipart"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +94,8 @@ func skipIfShort(t *testing.T) {
 	}
 }
 
+// --- Upload ---
+
 func TestUpload_WhenTextIsProvided_ThenShouldReturnCorrectURL(t *testing.T) {
 	skipIfShort(t)
 
@@ -136,14 +137,13 @@ func TestUpload_WhenFileIsUploaded_ThenBodyShouldBeGzipCompressed(t *testing.T) 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 	text := "Hello, World!"
 
-	if _, err := gw.Upload("aB3x9Z1q", text); err != nil {
+	if _, err := gw.Upload("gzipCheck", text); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	result, err := testS3Client.GetObject(context.Background(), &s3.GetObjectInput{
-		Bucket:                  aws.String(testBucketName),
-		Key:                     aws.String("paste/aB3x9Z1q.txt"),
-		ResponseContentEncoding: aws.String("gzip"),
+		Bucket: aws.String(testBucketName),
+		Key:    aws.String("paste/gzipCheck.txt"),
 	})
 	if err != nil {
 		t.Fatalf("failed to get object: %v", err)
@@ -151,22 +151,21 @@ func TestUpload_WhenFileIsUploaded_ThenBodyShouldBeGzipCompressed(t *testing.T) 
 	defer result.Body.Close()
 
 	if result.ContentEncoding == nil || *result.ContentEncoding != "gzip" {
-		t.Errorf("expected Content-Encoding gzip, got %v", result.ContentEncoding)
+		t.Errorf("expected Content-Encoding: gzip, got %v", result.ContentEncoding)
 	}
 
-	reader, err := gzip.NewReader(result.Body)
+	gr, err := gzip.NewReader(result.Body)
 	if err != nil {
 		t.Fatalf("failed to create gzip reader: %v", err)
 	}
-	defer reader.Close()
+	defer gr.Close()
 
-	decompressed, err := io.ReadAll(reader)
+	content, err := io.ReadAll(gr)
 	if err != nil {
-		t.Fatalf("failed to decompress body: %v", err)
+		t.Fatalf("failed to read decompressed body: %v", err)
 	}
-
-	if string(decompressed) != text {
-		t.Errorf("expected decompressed content %q, got %q", text, string(decompressed))
+	if string(content) != text {
+		t.Errorf("expected content %q, got %q", text, string(content))
 	}
 }
 
@@ -175,63 +174,45 @@ func TestUpload_WhenCalledWithSameId_ThenShouldOverwriteObject(t *testing.T) {
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	if _, err := gw.Upload("aB3x9Z1q", "original content"); err != nil {
+	if _, err := gw.Upload("overwriteCheck", "original content"); err != nil {
 		t.Fatalf("unexpected error on first upload: %v", err)
 	}
-	if _, err := gw.Upload("aB3x9Z1q", "updated content"); err != nil {
+	if _, err := gw.Upload("overwriteCheck", "updated content"); err != nil {
 		t.Fatalf("unexpected error on second upload: %v", err)
 	}
 
 	result, err := testS3Client.GetObject(context.Background(), &s3.GetObjectInput{
 		Bucket: aws.String(testBucketName),
-		Key:    aws.String("paste/aB3x9Z1q.txt"),
+		Key:    aws.String("paste/overwriteCheck.txt"),
 	})
 	if err != nil {
 		t.Fatalf("failed to get object: %v", err)
 	}
 	defer result.Body.Close()
 
-	reader, err := gzip.NewReader(result.Body)
+	gr, err := gzip.NewReader(result.Body)
 	if err != nil {
 		t.Fatalf("failed to create gzip reader: %v", err)
 	}
-	defer reader.Close()
+	defer gr.Close()
 
-	decompressed, err := io.ReadAll(reader)
+	content, err := io.ReadAll(gr)
 	if err != nil {
-		t.Fatalf("failed to decompress body: %v", err)
+		t.Fatalf("failed to read decompressed body: %v", err)
 	}
-
-	if string(decompressed) != "updated content" {
-		t.Errorf("expected %q after overwrite, got %q", "updated content", string(decompressed))
+	if string(content) != "updated content" {
+		t.Errorf("expected %q after overwrite, got %q", "updated content", string(content))
 	}
 }
 
-func postToPresignedURL(uploadUrl string, fields map[string]string, content []byte) (*http.Response, error) {
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	for k, v := range fields {
-		if err := mw.WriteField(k, v); err != nil {
-			return nil, err
-		}
-	}
-	fw, err := mw.CreateFormFile("file", "paste.txt")
-	if err != nil {
-		return nil, err
-	}
-	if _, err := fw.Write(content); err != nil {
-		return nil, err
-	}
-	mw.Close()
-	return http.Post(uploadUrl, mw.FormDataContentType(), &body)
-}
+// --- GetSignedUploadUrl ---
 
-func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlFieldsAndObjectUrl(t *testing.T) {
+func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlAndObjectUrl(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	uploadUrl, uploadFields, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
+	uploadUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -239,61 +220,96 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlFieldsAndObjectU
 	if uploadUrl == "" {
 		t.Error("expected non-empty upload URL")
 	}
-	if len(uploadFields) == 0 {
-		t.Error("expected non-empty upload fields")
-	}
 	if objectUrl == "" {
 		t.Error("expected non-empty object URL")
 	}
+	if !strings.Contains(objectUrl, "paste/temp/") {
+		t.Errorf("expected object URL to contain paste/temp/, got %q", objectUrl)
+	}
 }
 
-func TestGetSignedUploadUrl_WhenFileWithinLimit_ThenShouldUploadSuccessfully(t *testing.T) {
+func TestGetSignedUploadUrl_WhenFilePut_ThenShouldUploadSuccessfully(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	uploadUrl, uploadFields, _, err := gw.GetSignedUploadUrl("withinLimit", 15*time.Minute)
+	uploadUrl, objectUrl, err := gw.GetSignedUploadUrl("presignUpload01", 15*time.Minute)
 	if err != nil {
-		t.Fatalf("unexpected error getting presigned post: %v", err)
+		t.Fatalf("unexpected error getting presigned PUT: %v", err)
 	}
 
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
-	_, _ = gz.Write([]byte("Hello, World!"))
+	gz.Write([]byte("Hello, World!"))
 	gz.Close()
 
-	resp, err := postToPresignedURL(uploadUrl, uploadFields, buf.Bytes())
+	req, err := http.NewRequest(http.MethodPut, uploadUrl, &buf)
 	if err != nil {
-		t.Fatalf("failed to upload: %v", err)
+		t.Fatalf("failed to build PUT request: %v", err)
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Content-Encoding", "gzip")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("failed to PUT to presigned URL: %v", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusNoContent {
+	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("expected 204 on upload, got %d: %s", resp.StatusCode, body)
+		t.Fatalf("expected 200 on PUT, got %d: %s", resp.StatusCode, body)
+	}
+
+	exists, err := gw.ObjectExists(objectUrl)
+	if err != nil {
+		t.Fatalf("unexpected error checking existence: %v", err)
+	}
+	if !exists {
+		t.Error("expected object to exist after PUT upload")
 	}
 }
 
-func TestGetSignedUploadUrl_WhenFileExceedsLimit_ThenShouldRejectUpload(t *testing.T) {
+// --- GetSignedDownloadUrl ---
+
+func TestGetSignedDownloadUrl_WhenObjectExists_ThenShouldReturnAccessibleUrl(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	uploadUrl, uploadFields, _, err := gw.GetSignedUploadUrl("exceedsLimit", 15*time.Minute)
+	objectUrl, err := gw.Upload("presignDownload01", "hello download content")
 	if err != nil {
-		t.Fatalf("unexpected error getting presigned post: %v", err)
+		t.Fatalf("unexpected error uploading: %v", err)
 	}
 
-	resp, err := postToPresignedURL(uploadUrl, uploadFields, make([]byte, maxCompressedUploadBytes+1))
+	downloadUrl, err := gw.GetSignedDownloadUrl(objectUrl, 15*time.Minute)
 	if err != nil {
-		t.Fatalf("failed to make request: %v", err)
+		t.Fatalf("unexpected error generating download URL: %v", err)
+	}
+	if downloadUrl == "" {
+		t.Fatal("expected non-empty download URL")
+	}
+
+	resp, err := http.Get(downloadUrl)
+	if err != nil {
+		t.Fatalf("failed to fetch presigned download URL: %v", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("expected 400 for oversized upload, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 from presigned download URL, got %d", resp.StatusCode)
+	}
+
+	content, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("failed to read body: %v", err)
+	}
+	if string(content) != "hello download content" {
+		t.Errorf("expected content %q, got %q", "hello download content", string(content))
 	}
 }
+
+// --- ObjectExists ---
 
 func TestObjectExists_WhenObjectDoesNotExist_ThenShouldReturnFalse(t *testing.T) {
 	skipIfShort(t)
@@ -331,6 +347,8 @@ func TestObjectExists_WhenObjectExists_ThenShouldReturnTrue(t *testing.T) {
 	}
 }
 
+// --- CloneObject ---
+
 func TestCloneObject_WhenSourceExists_ThenShouldReturnFinalUrlAndObjectShouldBeAccessible(t *testing.T) {
 	skipIfShort(t)
 
@@ -361,6 +379,8 @@ func TestCloneObject_WhenSourceExists_ThenShouldReturnFinalUrlAndObjectShouldBeA
 	}
 }
 
+// --- DeleteObject ---
+
 func TestDeleteObject_WhenObjectExists_ThenShouldRemoveIt(t *testing.T) {
 	skipIfShort(t)
 
@@ -384,12 +404,14 @@ func TestDeleteObject_WhenObjectExists_ThenShouldRemoveIt(t *testing.T) {
 	}
 }
 
+// --- UpdateObjectTags ---
+
 func TestUpdateObjectTags_WhenCalled_ThenShouldSetLinkedTagAndExpirationType(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	objectUrl, err := gw.Upload("aB3x9Z1q", "Hello, World!")
+	objectUrl, err := gw.Upload("tagsCheck01", "Hello, World!")
 	if err != nil {
 		t.Fatalf("unexpected error uploading object: %v", err)
 	}

@@ -25,18 +25,19 @@ func (m *mockPasteGateway) SaveCounter(_ string) error   { return m.saveCounterE
 
 type mockPasteStorageGateway struct {
 	uploadUrl      string
-	uploadFields   map[string]string
 	objectUrl      string
 	err            error
 	objectNotFound bool
 	existsErr      error
 	cloneUrl       string
 	cloneErr       error
+	downloadUrl    string
+	downloadErr    error
 }
 
 func (m *mockPasteStorageGateway) Upload(_ string, _ string) (string, error) { return "", nil }
-func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) (string, map[string]string, string, error) {
-	return m.uploadUrl, m.uploadFields, m.objectUrl, m.err
+func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) (string, string, error) {
+	return m.uploadUrl, m.objectUrl, m.err
 }
 func (m *mockPasteStorageGateway) UpdateObjectTags(_ string, _ pasteEnums.EXPIRATION_TYPE) error {
 	return m.err
@@ -48,6 +49,9 @@ func (m *mockPasteStorageGateway) CloneObject(_ string, _ string) (string, error
 	return m.cloneUrl, m.cloneErr
 }
 func (m *mockPasteStorageGateway) DeleteObject(_ string) error { return nil }
+func (m *mockPasteStorageGateway) GetSignedDownloadUrl(_ string, _ time.Duration) (string, error) {
+	return m.downloadUrl, m.downloadErr
+}
 
 func newUow(userRepo *mockUserRepository, pasteUrlRepo *mockPasteUrlRepository) *mockUnitOfWork {
 	return &mockUnitOfWork{userRepo: userRepo, pasteRepo: &mockPasteRepository{}, pasteUrlRepo: pasteUrlRepo}
@@ -102,9 +106,8 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 		newUow(&mockUserRepository{user: validUser}, &mockPasteUrlRepository{saveErr: errors.New("repository error")}),
 		&mockPasteGateway{id: "aB3x9Z1q"},
 		&mockPasteStorageGateway{
-			uploadUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
-			uploadFields: map[string]string{"key": "paste/123_aB3x9Z1q.txt"},
-			objectUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+			uploadUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
+			objectUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/temp/123_aB3x9Z1q.txt",
 		},
 	)
 
@@ -124,9 +127,8 @@ func TestCreateSignedUploadUrl_WhenPasteUrlRepositoryFails_ThenShouldReturnError
 func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.T) {
 	gateway := &mockPasteGateway{id: "aB3x9Z1q"}
 	storage := &mockPasteStorageGateway{
-		uploadUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
-		uploadFields: map[string]string{"key": "paste/123_aB3x9Z1q.txt", "Content-Type": "text/plain"},
-		objectUrl:    "https://bucket.s3.us-east-1.amazonaws.com/paste/123_aB3x9Z1q.txt",
+		uploadUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste-bucket",
+		objectUrl: "https://bucket.s3.us-east-1.amazonaws.com/paste/temp/123_aB3x9Z1q.txt",
 	}
 
 	uc := NewCreateSignedUploadUrlUseCase(
@@ -148,9 +150,6 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturnOutput(t *testing.
 	}
 	if output.UploadUrl != storage.uploadUrl {
 		t.Errorf("expected UploadUrl %q, got %q", storage.uploadUrl, output.UploadUrl)
-	}
-	if len(output.UploadFields) != len(storage.uploadFields) {
-		t.Errorf("expected %d upload fields, got %d", len(storage.uploadFields), len(output.UploadFields))
 	}
 }
 

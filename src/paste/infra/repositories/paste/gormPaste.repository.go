@@ -137,6 +137,10 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	return r.db.Create(model).Error
 }
 
+func (r *GormPasteRepository) DeleteByCode(code string) error {
+	return r.db.Where("code = ?", code).Delete(&pasteModel{}).Error
+}
+
 func (r *GormPasteRepository) FindByCode(code string) (*domain.Paste, error) {
 	var model pasteModel
 	err := r.db.Where("code = ?", code).First(&model).Error

@@ -72,34 +72,21 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 	pasteEnums.ONE_YEAR:    "ONE_YEAR",
 }
 
-const (
-	maxCompressedUploadBytes    = 512 * 1024      // 512 KB — S3 content-length-range
-	maxDecompressedContentBytes = 1 * 1024 * 1024 // 1 MB  — gzip bomb hard cap on read
-)
+func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
+	key := fmt.Sprintf("paste/temp/%s_%s.txt", uuid.New().String(), id)
 
-func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, map[string]string, string, error) {
-	key := fmt.Sprintf("paste/%s_%s.txt", uuid.New().String(), id)
-
-	req, err := g.presignClient.PresignPostObject(context.Background(), &s3.PutObjectInput{
-		Bucket: aws.String(g.bucketName),
-		Key:    aws.String(key),
-	}, func(o *s3.PresignPostOptions) {
-		o.Expires = expiration
-		o.Conditions = []any{
-			map[string]string{"Content-Type": "text/plain"},
-			map[string]string{"Content-Encoding": "gzip"},
-			[]any{"content-length-range", 1, maxCompressedUploadBytes},
-		}
-	})
+	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
+		Bucket:          aws.String(g.bucketName),
+		Key:             aws.String(key),
+		ContentType:     aws.String("text/plain"),
+		ContentEncoding: aws.String("gzip"),
+	}, s3.WithPresignExpires(expiration))
 	if err != nil {
-		return "", nil, "", err
+		return "", "", err
 	}
 
-	req.Values["Content-Type"] = "text/plain"
-	req.Values["Content-Encoding"] = "gzip"
-
 	objectUrl := fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key)
-	return req.URL, req.Values, objectUrl, nil
+	return req.URL, objectUrl, nil
 }
 
 func (g *S3PasteStorageGateway) ObjectExists(objectUrl string) (bool, error) {
@@ -145,6 +132,21 @@ func (g *S3PasteStorageGateway) DeleteObject(objectUrl string) error {
 		Key:    aws.String(key),
 	})
 	return err
+}
+
+func (g *S3PasteStorageGateway) GetSignedDownloadUrl(objectUrl string, expiration time.Duration) (string, error) {
+	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
+	key := strings.TrimPrefix(objectUrl, prefix)
+
+	req, err := g.presignClient.PresignGetObject(context.Background(), &s3.GetObjectInput{
+		Bucket: aws.String(g.bucketName),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(expiration))
+	if err != nil {
+		return "", err
+	}
+
+	return req.URL, nil
 }
 
 func (g *S3PasteStorageGateway) UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error {

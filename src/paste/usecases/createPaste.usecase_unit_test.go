@@ -39,6 +39,7 @@ type mockPasteRepository struct {
 
 func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error                 { return m.err }
 func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return m.existing, m.findErr }
+func (m *mockPasteRepository) DeleteByCode(_ string) error                     { return m.err }
 
 type mockPasteUrlRepository struct {
 	pasteUrl      *pasteRepositories.PasteUrl

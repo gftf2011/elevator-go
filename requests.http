@@ -37,95 +37,14 @@ Authorization: Bearer {{token}}
   "expiration_seconds": 900
 }
 
-####################################################################
-### Upload File to Presigned URL (multipart form POST, max 2 MB) ###
-####################################################################
-POST {{createUploadUrl.response.body.upload_url}}
-Content-Type: multipart/form-data; boundary=boundary
-
---boundary
-Content-Disposition: form-data; name="key"
-
-{{createUploadUrl.response.body.upload_fields.key}}
---boundary
-Content-Disposition: form-data; name="Content-Type"
-
-text/plain
---boundary
-Content-Disposition: form-data; name="Content-Encoding"
-
-gzip
---boundary
-Content-Disposition: form-data; name="policy"
-
-{{createUploadUrl.response.body.upload_fields.policy}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Algorithm"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Credential"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Credential}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Date"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Date}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Signature"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Signature}}
---boundary
-Content-Disposition: form-data; name="file"; filename="paste.txt.gz"
-Content-Type: application/gzip
+#####################################################
+### Upload File to Presigned URL (PUT, max 2 MB)  ###
+#####################################################
+PUT {{createUploadUrl.response.body.upload_url}}
+Content-Type: text/plain
+Content-Encoding: gzip
 
 < ./testing/paste.txt.gz
---boundary--
-
-#############################################################################
-### Upload Large File to Presigned URL (expects 400 - exceeds 2 MB limit) ###
-#############################################################################
-POST {{createUploadUrl.response.body.upload_url}}
-Content-Type: multipart/form-data; boundary=boundary
-
---boundary
-Content-Disposition: form-data; name="key"
-
-{{createUploadUrl.response.body.upload_fields.key}}
---boundary
-Content-Disposition: form-data; name="Content-Type"
-
-text/plain
---boundary
-Content-Disposition: form-data; name="Content-Encoding"
-
-gzip
---boundary
-Content-Disposition: form-data; name="policy"
-
-{{createUploadUrl.response.body.upload_fields.policy}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Algorithm"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Credential"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Credential}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Date"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Date}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Signature"
-
-{{createUploadUrl.response.body.upload_fields.X-Amz-Signature}}
---boundary
-Content-Disposition: form-data; name="file"; filename="paste-large.txt.gz"
-Content-Type: application/gzip
-
-< ./testing/paste-large.txt.gz
---boundary--
 
 ####################
 ### Create Paste ###
@@ -142,6 +61,18 @@ Authorization: Bearer {{token}}
   "folder": "my-folder",
   "tags": ["go", "test"]
 }
+
+##################
+### Get Paste  ###
+##################
+# @name getPaste
+GET {{baseUrl}}/paste/{{createUploadUrl.response.body.code}}
+Authorization: Bearer {{token}}
+
+##########################################
+### Download Paste Content from S3     ###
+##########################################
+GET {{getPaste.response.body.download_url}}
 
 ###########################################################################
 ### [Fix #1] Step 1 — Create signed upload URL (no upload will follow) ###
@@ -184,47 +115,11 @@ Authorization: Bearer {{token}}
 ###########################################################################
 ### [Fix #4] Step 2 — Upload original content to presigned URL         ###
 ###########################################################################
-POST {{fix4UploadUrl.response.body.upload_url}}
-Content-Type: multipart/form-data; boundary=boundary
-
---boundary
-Content-Disposition: form-data; name="key"
-
-{{fix4UploadUrl.response.body.upload_fields.key}}
---boundary
-Content-Disposition: form-data; name="Content-Type"
-
-text/plain
---boundary
-Content-Disposition: form-data; name="Content-Encoding"
-
-gzip
---boundary
-Content-Disposition: form-data; name="policy"
-
-{{fix4UploadUrl.response.body.upload_fields.policy}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Algorithm"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Credential"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Credential}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Date"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Date}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Signature"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Signature}}
---boundary
-Content-Disposition: form-data; name="file"; filename="paste.txt.gz"
-Content-Type: application/gzip
+PUT {{fix4UploadUrl.response.body.upload_url}}
+Content-Type: text/plain
+Content-Encoding: gzip
 
 < ./testing/paste.txt.gz
---boundary--
 
 ###########################################################################
 ### [Fix #4] Step 3 — Finalize paste (clone moves content to final key) ###
@@ -241,47 +136,10 @@ Authorization: Bearer {{token}}
 
 ###########################################################################
 ### [Fix #4] Step 4 — Re-upload to original key (attack simulation)    ###
-### Expects 204: S3 accepts the write, but the paste now points to      ###
+### Expects 200: S3 accepts the write, but the paste now points to      ###
 ### paste/final/{code}.txt so this overwrite has no effect.             ###
 ###########################################################################
-POST {{fix4UploadUrl.response.body.upload_url}}
-Content-Type: multipart/form-data; boundary=boundary
+PUT {{fix4UploadUrl.response.body.upload_url}}
+Content-Type: text/plain
 
---boundary
-Content-Disposition: form-data; name="key"
-
-{{fix4UploadUrl.response.body.upload_fields.key}}
---boundary
-Content-Disposition: form-data; name="Content-Type"
-
-text/plain
---boundary
-Content-Disposition: form-data; name="Content-Encoding"
-
-gzip
---boundary
-Content-Disposition: form-data; name="policy"
-
-{{fix4UploadUrl.response.body.upload_fields.policy}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Algorithm"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Credential"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Credential}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Date"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Date}}
---boundary
-Content-Disposition: form-data; name="X-Amz-Signature"
-
-{{fix4UploadUrl.response.body.upload_fields.X-Amz-Signature}}
---boundary
-Content-Disposition: form-data; name="file"; filename="paste-large.txt.gz"
-Content-Type: application/gzip
-
-< ./testing/paste-large.txt.gz
---boundary--
+Tampered content — should have no effect.

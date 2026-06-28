@@ -1,6 +1,7 @@
 package uow
 
 import (
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
@@ -12,15 +13,20 @@ import (
 )
 
 type GormUnitOfWork struct {
-	db *gorm.DB
+	db          *gorm.DB
+	redisClient redis.UniversalClient
 }
 
-func NewGormUnitOfWork(db *gorm.DB) *GormUnitOfWork {
-	return &GormUnitOfWork{db: db}
+func NewGormUnitOfWork(db *gorm.DB, redisClient redis.UniversalClient) *GormUnitOfWork {
+	return &GormUnitOfWork{db: db, redisClient: redisClient}
 }
 
 func (u *GormUnitOfWork) PasteRepository() pasteRepositories.PasteRepository {
-	return infraPaste.NewGormPasteRepository(u.db)
+	inner := infraPaste.NewGormPasteRepository(u.db)
+	if u.redisClient != nil {
+		return infraPaste.NewCachedPasteRepository(u.redisClient, inner)
+	}
+	return inner
 }
 
 func (u *GormUnitOfWork) PasteUrlRepository() pasteRepositories.PasteUrlRepository {
@@ -33,6 +39,6 @@ func (u *GormUnitOfWork) UserRepository() userRepositories.UserRepository {
 
 func (u *GormUnitOfWork) Do(fn func(sharedPorts.UnitOfWork) error) error {
 	return u.db.Transaction(func(tx *gorm.DB) error {
-		return fn(&GormUnitOfWork{db: tx})
+		return fn(&GormUnitOfWork{db: tx, redisClient: u.redisClient})
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	goredis "github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"gorm.io/driver/postgres"
@@ -20,6 +21,7 @@ import (
 )
 
 var testDB *gorm.DB
+var testRedisClient *goredis.Client
 
 const (
 	testCode   = "aB3x9Z1q"
@@ -77,6 +79,32 @@ func TestMain(m *testing.M) {
 	if err := MigratePasteTable(testDB); err != nil {
 		panic(fmt.Sprintf("failed to migrate paste table: %v", err))
 	}
+
+	redisContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "redis:7-alpine",
+			ExposedPorts: []string{"6379/tcp"},
+			WaitingFor:   wait.ForListeningPort("6379/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to start redis container: %v", err))
+	}
+	defer redisContainer.Terminate(ctx)
+
+	redisHost, err := redisContainer.Host(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("failed to get redis host: %v", err))
+	}
+	redisPort, err := redisContainer.MappedPort(ctx, "6379")
+	if err != nil {
+		panic(fmt.Sprintf("failed to get redis port: %v", err))
+	}
+
+	testRedisClient = goredis.NewClient(&goredis.Options{
+		Addr: fmt.Sprintf("%s:%s", redisHost, redisPort.Port()),
+	})
 
 	os.Exit(m.Run())
 }

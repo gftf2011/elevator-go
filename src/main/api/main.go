@@ -56,7 +56,7 @@ func main() {
 		}
 	}
 
-	uow := sharedUow.NewGormUnitOfWork(db.Postgres.DB)
+	uow := sharedUow.NewGormUnitOfWork(db.Postgres.DB, db.PastesCache.Client)
 	mediator := sharedMediator.NewInMemoryMediator()
 
 	jwtSecret := mustEnv("JWT_SECRET")

@@ -9,8 +9,9 @@ import (
 )
 
 type Config struct {
-	Postgres *sharedDatabases.GormDatabase
-	Redis    *sharedDatabases.RedisDatabase
+	Postgres    *sharedDatabases.GormDatabase
+	Redis       *sharedDatabases.RedisDatabase
+	PastesCache *sharedDatabases.RedisDatabase
 }
 
 func New() *Config {
@@ -37,15 +38,27 @@ func New() *Config {
 		log.Fatalf("redis: %v", err)
 	}
 
+	pastesCacheDB, err := sharedDatabases.NewRedisDatabase(sharedDatabases.RedisDatabaseOptions{
+		Host:     mustEnv("REDIS_PASTES_CACHE_HOST"),
+		Port:     mustEnv("REDIS_PASTES_CACHE_PORT"),
+		Username: getEnv("REDIS_PASTES_CACHE_USERNAME", ""),
+		Password: getEnv("REDIS_PASTES_CACHE_PASSWORD", ""),
+	})
+	if err != nil {
+		log.Fatalf("redis pastes cache: %v", err)
+	}
+
 	return &Config{
-		Postgres: gormDB,
-		Redis:    redisDB,
+		Postgres:    gormDB,
+		Redis:       redisDB,
+		PastesCache: pastesCacheDB,
 	}
 }
 
 func (c *Config) Close() {
 	c.Postgres.Close()
 	c.Redis.Close()
+	c.PastesCache.Close()
 }
 
 func mustEnv(key string) string {

@@ -49,6 +49,7 @@ const (
 var (
 	testDB            *gorm.DB
 	testRedis         *redis.Client
+	testCacheRedis    *redis.Client
 	testS3            *s3.Client
 	testRouter        *gin.Engine
 	testMinioEndpoint string
@@ -122,6 +123,11 @@ func TestMain(m *testing.M) {
 
 	testRedis = redis.NewClient(&redis.Options{
 		Addr: fmt.Sprintf("%s:%s", redisHost, redisPort.Port()),
+		DB:   0,
+	})
+	testCacheRedis = redis.NewClient(&redis.Options{
+		Addr: fmt.Sprintf("%s:%s", redisHost, redisPort.Port()),
+		DB:   1,
 	})
 
 	// seed paste IDs so the pool can serve them during tests
@@ -183,7 +189,7 @@ func TestMain(m *testing.M) {
 
 func buildTestRouter() *gin.Engine {
 	ctrl := NewPasteController(
-		sharedUow.NewGormUnitOfWork(testDB),
+		sharedUow.NewGormUnitOfWork(testDB, testCacheRedis),
 		infraPasteGw.NewRedisPasteGateway(testRedis),
 		infraPasteStorage.NewS3PasteStorageGateway(testS3, s3.NewPresignClient(testS3), testBucket, testMinioEndpoint),
 		sharedMediator.NewInMemoryMediator(),
@@ -251,6 +257,9 @@ func truncateAll(t *testing.T) {
 		if err := testDB.Exec(fmt.Sprintf("TRUNCATE TABLE %s", table)).Error; err != nil {
 			t.Fatalf("failed to truncate %s: %v", table, err)
 		}
+	}
+	if err := testCacheRedis.FlushDB(context.Background()).Err(); err != nil {
+		t.Fatalf("failed to flush redis cache: %v", err)
 	}
 }
 

@@ -19,12 +19,18 @@ services:
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
       AWS_REGION: us-east-1
+      REDIS_PASTES_CACHE_HOST: redis-pastes-cache
+      REDIS_PASTES_CACHE_PORT: ${REDIS_PASTES_CACHE_PORT:-6381}
+      REDIS_PASTES_CACHE_USERNAME: ${REDIS_PASTES_CACHE_USERNAME:-pastescache}
+      REDIS_PASTES_CACHE_PASSWORD: ${REDIS_PASTES_CACHE_PASSWORD:-pastescache}
     depends_on:
       postgres:
         condition: service_healthy
       minio-setup:
         condition: service_completed_successfully
       redis-paste-codes:
+        condition: service_healthy
+      redis-pastes-cache:
         condition: service_healthy
 
   batch:
@@ -69,6 +75,26 @@ services:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis-pastes-cache:
+    build: redis-pastes-cache
+    ports:
+      - "${REDIS_PASTES_CACHE_PORT:-6381}:${REDIS_PASTES_CACHE_PORT:-6381}"
+    environment:
+      REDIS_PORT: ${REDIS_PASTES_CACHE_PORT:-6381}
+      REDIS_MASTER_PASSWORD: ${REDIS_PASTES_CACHE_MASTER_PASSWORD:-masterpass}
+      REDIS_MAXMEMORY: ${REDIS_PASTES_CACHE_MAXMEMORY:-256mb}
+      REDIS_HZ: ${REDIS_PASTES_CACHE_HZ:-100}
+      REDIS_IO_THREADS: ${REDIS_PASTES_CACHE_IO_THREADS:-2}
+      REDIS_USERNAME: ${REDIS_PASTES_CACHE_USERNAME:-pastescache}
+      REDIS_PASSWORD: ${REDIS_PASTES_CACHE_PASSWORD:-pastescache}
+    volumes:
+      - redis_pastes_cache_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "${REDIS_PASTES_CACHE_PORT:-6381}", "--user", "${REDIS_PASTES_CACHE_USERNAME:-pastescache}", "-a", "${REDIS_PASTES_CACHE_PASSWORD:-pastescache}", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -127,4 +153,5 @@ volumes:
   postgres_data:
   redis_data:
   redis_paste_codes_data:
+  redis_pastes_cache_data:
   minio_data:

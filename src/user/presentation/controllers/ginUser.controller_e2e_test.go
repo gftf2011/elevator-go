@@ -91,7 +91,7 @@ func TestMain(m *testing.M) {
 }
 
 func buildTestRouter() *gin.Engine {
-	uow := sharedUow.NewGormUnitOfWork(testDB)
+	uow := sharedUow.NewGormUnitOfWork(testDB, nil)
 	tokenGateway := infraTokenGateway.NewJWTGateway(testJWTSecret, 24*time.Hour, testJWTIssuer, testJWTAudience)
 
 	ctrl := NewUserController(uow, tokenGateway)

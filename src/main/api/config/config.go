@@ -16,12 +16,14 @@ type Config struct {
 
 func New() *Config {
 	gormDB, err := sharedDatabases.NewGormDatabase(sharedDatabases.GormDatabaseOptions{
-		Host:     mustEnv("DB_HOST"),
-		Port:     mustEnv("DB_PORT"),
-		User:     mustEnv("DB_USER"),
-		Password: mustEnv("DB_PASSWORD"),
-		DBName:   mustEnv("DB_NAME"),
-		SSLMode:  getEnv("DB_SSL_MODE", "disable"),
+		Host:         mustEnv("DB_HOST"),
+		Port:         mustEnv("DB_PORT"),
+		User:         mustEnv("DB_USER"),
+		Password:     mustEnv("DB_PASSWORD"),
+		DBName:       mustEnv("DB_NAME"),
+		SSLMode:      getEnv("DB_SSL_MODE", "disable"),
+		MaxOpenConns: envInt("DB_MAX_OPEN_CONNS", 25),
+		MaxIdleConns: envInt("DB_MAX_IDLE_CONNS", 10),
 	})
 	if err != nil {
 		log.Fatalf("database: %v", err)

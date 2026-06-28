@@ -11,13 +11,17 @@ import (
 )
 
 type mockPasteGateway struct {
-	id string
+	id             string
+	counter        *string
+	saveIdsErr     error
+	getCounterErr  error
+	saveCounterErr error
 }
 
 func (m *mockPasteGateway) GetId() string                { return m.id }
-func (m *mockPasteGateway) SaveIds(_ []string) error     { return nil }
-func (m *mockPasteGateway) GetCounter() (*string, error) { return nil, nil }
-func (m *mockPasteGateway) SaveCounter(_ string) error   { return nil }
+func (m *mockPasteGateway) SaveIds(_ []string) error     { return m.saveIdsErr }
+func (m *mockPasteGateway) GetCounter() (*string, error) { return m.counter, m.getCounterErr }
+func (m *mockPasteGateway) SaveCounter(_ string) error   { return m.saveCounterErr }
 
 type mockPasteStorageGateway struct {
 	uploadUrl    string

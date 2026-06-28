@@ -110,9 +110,34 @@ All paste endpoints require `Authorization: Bearer <token>`.
 
 | Method | Path | Description |
 |---|---|---|
+| `GET` | `/paste` | List all active pastes belonging to the authenticated user |
 | `POST` | `/paste/create/upload-url` | Reserve a paste code and get a presigned S3 upload URL |
 | `POST` | `/paste/create` | Finalise a paste after the file is uploaded |
 | `GET` | `/paste/:code` | Retrieve paste metadata and a presigned download URL |
+
+#### List user pastes
+
+```
+GET /api/v1/paste
+```
+
+Response `200` — array of paste objects (expired pastes are excluded):
+
+```json
+[
+  {
+    "ID": "<uuid>",
+    "Code": "<paste-code>",
+    "UserId": "<user-id>",
+    "Title": "My Paste",
+    "CreatedAt": "2024-01-01T00:00:00Z",
+    "ExpirationType": 0,
+    "Exposure": 0,
+    "Folder": null,
+    "Tags": null
+  }
+]
+```
 
 #### Create upload URL
 

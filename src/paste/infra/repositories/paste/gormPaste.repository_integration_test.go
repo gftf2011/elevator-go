@@ -320,6 +320,53 @@ func TestFindByCode_WhenPasteHasNullableFieldsUnset_ThenShouldReturnNilForThem(t
 	}
 }
 
+func TestFindByUserID_WhenUserHasPastes_ThenShouldReturnThem(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	paste1 := newTestPaste(t, testID, testCode, "First")
+	paste2 := newTestPaste(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), "aB3x9Z2q", "Second")
+
+	otherTitle := "Other"
+	other, err := domain.Paste{}.Existing(
+		uuid.MustParse("00000000-0000-0000-0000-000000000002"), "othrCode",
+		"b2c3d4e5-f6a7-8901-bcde-f12345678901", &otherTitle,
+		pasteEnums.NEVER, domain.PUBLIC, nil, nil, nil, nil, time.Now(),
+	)
+	if err != nil {
+		t.Fatalf("failed to build other paste: %v", err)
+	}
+
+	for _, p := range []*domain.Paste{paste1, paste2, other} {
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	found, err := repo.FindByUserID(testUserID)
+	if err != nil {
+		t.Fatalf("unexpected error on FindByUserID: %v", err)
+	}
+	if len(found) != 2 {
+		t.Fatalf("expected 2 pastes for user, got %d", len(found))
+	}
+}
+
+func TestFindByUserID_WhenUserHasNoPastes_ThenShouldReturnEmptySlice(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	found, err := repo.FindByUserID(testUserID)
+	if err != nil {
+		t.Fatalf("unexpected error on FindByUserID: %v", err)
+	}
+	if len(found) != 0 {
+		t.Fatalf("expected 0 pastes, got %d", len(found))
+	}
+}
+
 func TestFindByCode_WhenPasteDoesNotExist_ThenShouldReturnNil(t *testing.T) {
 	truncatePastes(t)
 

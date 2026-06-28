@@ -339,6 +339,47 @@ func seedPasteUrlWithObject(t *testing.T, code string) {
 	}
 }
 
+// --- GetUserPastes ---
+
+func TestGetUserPastes_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+	var result []any
+	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(result) != 0 {
+		t.Errorf("expected empty list, got %d items", len(result))
+	}
+}
+
+func TestGetUserPastes_WhenUserHasPastes_ThenShouldReturn200WithList(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedCompletePaste(t, "aB3x9Z2q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	var result []map[string]any
+	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(result) != 2 {
+		t.Fatalf("expected 2 pastes, got %d", len(result))
+	}
+}
+
 // --- CreateSignedUploadUrl ---
 
 func TestCreateSignedUploadUrl_WhenBodyIsMissing_ThenShouldReturn400(t *testing.T) {

@@ -68,10 +68,18 @@ func MigratePasteTable(db *gorm.DB) error {
 		}
 	}
 
-	if err := db.Exec(`
-		CREATE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code);
-	`).Error; err != nil {
-		return err
+	for _, ddl := range []string{
+		`CREATE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
+		`CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id)`,
+	} {
+		if err := db.Exec(ddl).Error; err != nil {
+			var pgErr *pgconn.PgError
+			// 42P07: duplicate object, 23505: unique violation on pg_class (concurrent IF NOT EXISTS race)
+			if errors.As(err, &pgErr) && (pgErr.Code == "42P07" || pgErr.Code == "23505") {
+				continue
+			}
+			return err
+		}
 	}
 
 	return nil
@@ -146,6 +154,22 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 
 func (r *GormPasteRepository) DeleteByCode(code string) error {
 	return r.db.Where("code = ?", code).Delete(&pasteModel{}).Error
+}
+
+func (r *GormPasteRepository) FindByUserID(userID string) ([]*domain.Paste, error) {
+	var models []pasteModel
+	if err := r.db.Where("user_id = ?", userID).Find(&models).Error; err != nil {
+		return nil, err
+	}
+	pastes := make([]*domain.Paste, 0, len(models))
+	for i := range models {
+		p, err := toDomain(&models[i])
+		if err != nil {
+			return nil, err
+		}
+		pastes = append(pastes, p)
+	}
+	return pastes, nil
 }
 
 func (r *GormPasteRepository) FindByCode(code string) (*domain.Paste, error) {

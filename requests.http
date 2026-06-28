@@ -25,6 +25,12 @@ Content-Type: application/json
   "password": "Secret@123"
 }
 
+########################
+### Get User Pastes  ###
+########################
+GET {{baseUrl}}/paste
+Authorization: Bearer {{token}}
+
 ################################
 ### Create Signed Upload URL ###
 ################################
@@ -136,8 +142,8 @@ Authorization: Bearer {{token}}
 
 ###########################################################################
 ### [Fix #4] Step 4 — Re-upload to original key (attack simulation)    ###
-### Expects 200: S3 accepts the write, but the paste now points to      ###
-### paste/final/{code}.txt so this overwrite has no effect.             ###
+### Expects 400: MinIO rejects the request because the presigned URL    ###
+### was signed with Content-Encoding: gzip, which is absent here.      ###
 ###########################################################################
 PUT {{fix4UploadUrl.response.body.upload_url}}
 Content-Type: text/plain

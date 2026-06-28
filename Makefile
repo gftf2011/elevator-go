@@ -12,6 +12,7 @@ test-e2e:
 	go test -v -timeout 120s $(shell find . -name '*_e2e_test.go' -exec dirname {} \; | sort -u | xargs go list)
 
 dev:
+	cp -n docker/dev/.env.example docker/dev/.env 2>/dev/null || true
 	docker compose -f docker/dev/docker-compose.yml up --build -d
 
 dev-down:

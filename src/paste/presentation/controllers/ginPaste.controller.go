@@ -21,6 +21,7 @@ type PasteController struct {
 	createPasteUseCase           *usecases.CreatePasteUseCase
 	createSignedUploadUrlUseCase *usecases.CreateSignedUploadUrlUseCase
 	getPasteUseCase              *usecases.GetPasteUseCase
+	getUserPastesUseCase         *usecases.GetUserPastesUseCase
 }
 
 func NewPasteController(
@@ -36,7 +37,8 @@ func NewPasteController(
 		createSignedUploadUrlUseCase: usecases.NewCreateSignedUploadUrlUseCase(
 			uow, pasteGateway, storageGateway,
 		),
-		getPasteUseCase: usecases.NewGetPasteUseCase(uow, storageGateway),
+		getPasteUseCase:      usecases.NewGetPasteUseCase(uow, storageGateway),
+		getUserPastesUseCase: usecases.NewGetUserPastesUseCase(uow),
 	}
 }
 
@@ -131,6 +133,23 @@ func (c *PasteController) CreatePaste(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, toPasteResponse(output.Paste))
 }
 
+func (c *PasteController) GetUserPastes(ctx *gin.Context) {
+	userID := ctx.GetString("userID")
+
+	output, err := c.getUserPastesUseCase.Execute(usecases.GetUserPastesInput{UserID: userID})
+	if err != nil {
+		writeUseCaseError(ctx, err)
+		return
+	}
+
+	responses := make([]pasteResponse, len(output.Pastes))
+	for i, p := range output.Pastes {
+		responses[i] = toPasteResponse(p)
+	}
+
+	ctx.JSON(http.StatusOK, responses)
+}
+
 func (c *PasteController) GetPaste(ctx *gin.Context) {
 	code := ctx.Param("code")
 	userID := ctx.GetString("userID")
@@ -158,6 +177,7 @@ func (c *PasteController) GetPaste(ctx *gin.Context) {
 
 func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, middlewares ...gin.HandlerFunc) {
 	v1 := router.Group("/v1/paste", middlewares...)
+	v1.GET("", c.GetUserPastes)
 	v1.POST("create/upload-url", c.CreateSignedUploadUrl)
 	v1.POST("create", c.CreatePaste)
 	v1.GET(":code", c.GetPaste)

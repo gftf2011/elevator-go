@@ -3,7 +3,6 @@ package usecases
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -30,14 +29,19 @@ func (m *mockMediator) Subscribe(_ string, _ sharedEvents.EventHandler) {}
 func (m *mockMediator) Publish(_ sharedEvents.Event)                    {}
 
 type mockPasteRepository struct {
-	existing *pasteDomain.Paste
-	findErr  error
-	err      error
+	existing        *pasteDomain.Paste
+	findErr         error
+	err             error
+	pastes          []*pasteDomain.Paste
+	findByUserIDErr error
 }
 
 func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error                 { return m.err }
 func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return m.existing, m.findErr }
-func (m *mockPasteRepository) DeleteByCode(_ string) error                     { return m.err }
+func (m *mockPasteRepository) FindByUserID(_ string) ([]*pasteDomain.Paste, error) {
+	return m.pastes, m.findByUserIDErr
+}
+func (m *mockPasteRepository) DeleteByCode(_ string) error { return m.err }
 
 type mockPasteUrlRepository struct {
 	pasteUrl      *pasteRepositories.PasteUrl
@@ -53,7 +57,6 @@ func (m *mockPasteUrlRepository) FindByCode(_ string) (*pasteRepositories.PasteU
 func (m *mockPasteUrlRepository) UpdateBucketPath(_ string, _ string) error {
 	return m.updatePathErr
 }
-func (m *mockPasteUrlRepository) DeleteOrphanedBefore(_ time.Time) (int64, error) { return 0, nil }
 
 type mockUnitOfWork struct {
 	pasteRepo    *mockPasteRepository

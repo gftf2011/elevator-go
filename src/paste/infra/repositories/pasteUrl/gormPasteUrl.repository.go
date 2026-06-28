@@ -54,12 +54,6 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 		return err
 	}
 
-	if err := db.Exec(`
-		CREATE INDEX IF NOT EXISTS paste_urls_created_at_idx ON paste_urls (created_at);
-	`).Error; err != nil {
-		return err
-	}
-
 	return nil
 }
 
@@ -109,11 +103,3 @@ func (r *GormPasteUrlRepository) FindByCode(pasteCode string) (*pasteRepositorie
 	}, nil
 }
 
-func (r *GormPasteUrlRepository) DeleteOrphanedBefore(before time.Time) (int64, error) {
-	result := r.db.Exec(`
-		DELETE FROM paste_urls
-		WHERE created_at < ?
-		AND paste_code NOT IN (SELECT code FROM pastes)
-	`, before)
-	return result.RowsAffected, result.Error
-}

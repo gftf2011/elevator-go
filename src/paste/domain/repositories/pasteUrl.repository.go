@@ -18,5 +18,4 @@ type PasteUrlRepository interface {
 	Save(pasteUrl PasteUrl) error
 	FindByCode(code string) (*PasteUrl, error)
 	UpdateBucketPath(code string, bucketPath string) error
-	DeleteOrphanedBefore(before time.Time) (int64, error)
 }

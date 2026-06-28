@@ -8,7 +8,7 @@ protected-mode no
 maxmemory ${REDIS_MAXMEMORY}
 maxmemory-policy noeviction
 
-save 3600 1
+save 60 1
 appendonly no
 
 # List encoding

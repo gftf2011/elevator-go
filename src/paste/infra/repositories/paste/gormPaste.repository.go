@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
@@ -51,12 +53,17 @@ func MigratePasteTable(db *gorm.DB) error {
 		return err
 	}
 
+	silentDB := db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	for i := range hashPartitions {
-		if err := db.Exec(fmt.Sprintf(`
+		if err := silentDB.Exec(fmt.Sprintf(`
 			CREATE TABLE IF NOT EXISTS pastes_p%d
 				PARTITION OF pastes
 				FOR VALUES WITH (modulus %d, remainder %d);
 		`, i, hashPartitions, i)).Error; err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "42P07" {
+				continue
+			}
 			return err
 		}
 	}

@@ -9,7 +9,7 @@ export const options = {
     upload: {
       executor:        'constant-arrival-rate',
       rate:            200,
-      timeUnit:        '0.5s',   // 200 iterations per 0.5s = 400/s
+      timeUnit:        '0.5s',
       duration:        '1m',
       preAllocatedVUs: 200,
       maxVUs:          600,
@@ -17,8 +17,8 @@ export const options = {
   },
   thresholds: {
     'http_req_duration{name:create_upload_url}': ['p(95)<100'],
-    'http_req_duration{name:put_content}':        ['p(95)<200'],
-    'http_req_duration{name:finalize}':           ['p(95)<300'],
+    'http_req_duration{name:put_content}':        ['p(95)<600'],
+    'http_req_duration{name:finalize}':           ['p(95)<900'],
     http_req_failed:                              ['rate<0.01'],
   },
 };

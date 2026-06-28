@@ -69,7 +69,8 @@ func main() {
 	userCtrl := mainUser.NewController(uow, tokenGateway)
 	pasteCtrl := mainPaste.NewController(uow, db.Redis.Client, s3Client, s3PresignClient, mustEnv("S3_BUCKET"), mustEnv("AWS_ENDPOINT_URL"), mediator)
 
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Recovery())
 	api := router.Group("/api")
 
 	userCtrl.RegisterRoutes(api)

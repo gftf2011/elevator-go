@@ -9,9 +9,9 @@ auth_file = /tmp/userlist.txt
 
 pool_mode = transaction
 max_client_conn = 1000
-default_pool_size = 25
-min_pool_size = 5
-reserve_pool_size = 5
+default_pool_size = 80
+min_pool_size = 10
+reserve_pool_size = 10
 reserve_pool_timeout = 3
 
 ignore_startup_parameters = extra_float_digits

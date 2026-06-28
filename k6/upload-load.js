@@ -5,8 +5,16 @@ const BASE_URL   = __ENV.BASE_URL || 'http://host.docker.internal:8080/api/v1';
 const PASTE_CONTENT = open('../testing/paste.txt.gz', 'b');
 
 export const options = {
-  vus: 200,
-  duration: '1m',
+  scenarios: {
+    upload: {
+      executor:        'constant-arrival-rate',
+      rate:            200,
+      timeUnit:        '0.5s',   // 200 iterations per 0.5s = 400/s
+      duration:        '1m',
+      preAllocatedVUs: 200,
+      maxVUs:          600,
+    },
+  },
   thresholds: {
     'http_req_duration{name:create_upload_url}': ['p(95)<100'],
     'http_req_duration{name:put_content}':        ['p(95)<200'],

@@ -25,7 +25,7 @@ type GormDatabaseOptions struct {
 
 func NewGormDatabase(opts GormDatabaseOptions) (*GormDatabase, error) {
 	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s default_query_exec_mode=simple_protocol",
 		opts.Host, opts.Port, opts.User, opts.Password, opts.DBName, opts.SSLMode,
 	)
 

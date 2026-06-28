@@ -7,8 +7,8 @@ services:
       - "8080:8080"
     env_file: .env
     environment:
-      DB_HOST: postgres
-      DB_PORT: "5432"
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
       REDIS_HOST: redis-paste-codes
       REDIS_PORT: ${REDIS_PASTE_CODES_PORT:-6380}
       REDIS_USERNAME: ${REDIS_PASTE_CODES_USERNAME:-pastecodes}
@@ -24,7 +24,7 @@ services:
       REDIS_PASTES_CACHE_USERNAME: ${REDIS_PASTES_CACHE_USERNAME:-pastescache}
       REDIS_PASTES_CACHE_PASSWORD: ${REDIS_PASTES_CACHE_PASSWORD:-pastescache}
     depends_on:
-      postgres:
+      pgbouncer:
         condition: service_healthy
       minio-setup:
         condition: service_completed_successfully
@@ -67,6 +67,23 @@ services:
       - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    build: pgbouncer
+    ports:
+      - "6432:6432"
+    environment:
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U ${DB_USER}"]
       interval: 5s
       timeout: 5s
       retries: 5

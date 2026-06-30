@@ -72,7 +72,7 @@ func MigratePasteTable(db *gorm.DB) error {
 		`CREATE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
 		`CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id)`,
 	} {
-		if err := db.Exec(ddl).Error; err != nil {
+		if err := silentDB.Exec(ddl).Error; err != nil {
 			var pgErr *pgconn.PgError
 			// 42P07: duplicate object, 23505: unique violation on pg_class (concurrent IF NOT EXISTS race)
 			if errors.As(err, &pgErr) && (pgErr.Code == "42P07" || pgErr.Code == "23505") {

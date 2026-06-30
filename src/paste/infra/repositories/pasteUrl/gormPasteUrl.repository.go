@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 )
@@ -24,7 +26,9 @@ func (pasteUrlModel) TableName() string { return "paste_urls" }
 const hashPartitions = 62
 
 func MigratePasteUrlTable(db *gorm.DB) error {
-	if err := db.Exec(`
+	silentDB := db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
+
+	if err := silentDB.Exec(`
 		CREATE TABLE IF NOT EXISTS paste_urls (
 			id           VARCHAR     NOT NULL,
 			paste_code   VARCHAR     NOT NULL,
@@ -35,23 +39,32 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 			UNIQUE       (paste_code)
 		) PARTITION BY HASH (paste_code);
 	`).Error; err != nil {
-		return err
-	}
-
-	for i := range hashPartitions {
-		if err := db.Exec(fmt.Sprintf(`
-			CREATE TABLE IF NOT EXISTS paste_urls_p%d
-				PARTITION OF paste_urls
-				FOR VALUES WITH (modulus %d, remainder %d);
-		`, i, hashPartitions, i)).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
 			return err
 		}
 	}
 
-	if err := db.Exec(`
+	for i := range hashPartitions {
+		if err := silentDB.Exec(fmt.Sprintf(`
+			CREATE TABLE IF NOT EXISTS paste_urls_p%d
+				PARTITION OF paste_urls
+				FOR VALUES WITH (modulus %d, remainder %d);
+		`, i, hashPartitions, i)).Error; err != nil {
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || (pgErr.Code != "42P07" && pgErr.Code != "23505") {
+				return err
+			}
+		}
+	}
+
+	if err := silentDB.Exec(`
 		CREATE INDEX IF NOT EXISTS paste_urls_paste_code_idx ON paste_urls (paste_code);
 	`).Error; err != nil {
-		return err
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || (pgErr.Code != "42P07" && pgErr.Code != "23505") {
+			return err
+		}
 	}
 
 	return nil

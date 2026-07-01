@@ -58,15 +58,6 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 		}
 	}
 
-	if err := silentDB.Exec(`
-		CREATE INDEX IF NOT EXISTS paste_urls_paste_code_idx ON paste_urls (paste_code);
-	`).Error; err != nil {
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || (pgErr.Code != "42P07" && pgErr.Code != "23505") {
-			return err
-		}
-	}
-
 	return nil
 }
 

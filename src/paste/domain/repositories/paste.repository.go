@@ -1,6 +1,12 @@
 package repositories
 
-import "paste-bin-go/src/paste/domain"
+import (
+	"errors"
+
+	"paste-bin-go/src/paste/domain"
+)
+
+var ErrDuplicatePasteCode = errors.New("paste code already in use")
 
 type PasteRepository interface {
 	Save(paste *domain.Paste) error

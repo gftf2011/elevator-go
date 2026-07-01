@@ -39,6 +39,8 @@ func (u *GormUnitOfWork) UserRepository() userRepositories.UserRepository {
 
 func (u *GormUnitOfWork) Do(fn func(sharedPorts.UnitOfWork) error) error {
 	return u.db.Transaction(func(tx *gorm.DB) error {
-		return fn(&GormUnitOfWork{db: tx, redisClient: u.redisClient})
+		// No cache inside write transactions: reads within a tx must reflect
+		// in-flight writes, not stale cached data.
+		return fn(&GormUnitOfWork{db: tx, redisClient: nil})
 	})
 }

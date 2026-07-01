@@ -13,6 +13,7 @@ import (
 
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 )
 
 type pasteModel struct {
@@ -69,7 +70,7 @@ func MigratePasteTable(db *gorm.DB) error {
 	}
 
 	for _, ddl := range []string{
-		`CREATE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
 		`CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id)`,
 	} {
 		if err := silentDB.Exec(ddl).Error; err != nil {
@@ -149,7 +150,14 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	if err != nil {
 		return err
 	}
-	return r.db.Create(model).Error
+	if err := r.db.Create(model).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return pasteRepositories.ErrDuplicatePasteCode
+		}
+		return err
+	}
+	return nil
 }
 
 func (r *GormPasteRepository) DeleteByCode(code string) error {

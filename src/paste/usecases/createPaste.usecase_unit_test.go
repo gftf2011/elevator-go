@@ -107,13 +107,8 @@ func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) 
 }
 
 func TestCreatePaste_WhenCodeAlreadyExists_ThenShouldReturnConflictError(t *testing.T) {
-	existingPaste, _ := pasteDomain.Paste{}.New(
-		"aB3x9Z1q",
-		"a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		nil, nil, pasteDomain.PUBLIC, nil, nil, nil,
-	)
 	uc := NewCreatePasteUseCase(
-		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{existing: existingPaste}),
+		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{err: pasteRepositories.ErrDuplicatePasteCode}),
 		&mockPasteStorageGateway{},
 		&mockMediator{},
 	)

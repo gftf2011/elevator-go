@@ -7,6 +7,7 @@ import (
 	"paste-bin-go/src/paste/domain"
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
+	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
 	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
@@ -67,14 +68,6 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 
 	var paste *domain.Paste
 	if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
-		existing, err := uow.PasteRepository().FindByCode(input.Code)
-		if err != nil {
-			return err
-		}
-		if existing != nil {
-			return sharedErrors.New(sharedErrors.Conflict, "paste code already in use")
-		}
-
 		p, err := domain.Paste{}.New(
 			input.Code,
 			input.UserID,
@@ -90,6 +83,9 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		}
 
 		if err := uow.PasteRepository().Save(p); err != nil {
+			if errors.Is(err, pasteRepositories.ErrDuplicatePasteCode) {
+				return sharedErrors.New(sharedErrors.Conflict, "paste code already in use")
+			}
 			return err
 		}
 

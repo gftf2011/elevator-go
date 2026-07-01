@@ -210,7 +210,7 @@ func TestCreatePaste_WhenCodeBelongsToDifferentUser_ThenShouldReturnError(t *tes
 func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
-		&mockPasteStorageGateway{cloneErr: pasteGateways.ErrSourceObjectNotFound},
+		&mockPasteStorageGateway{headErr: pasteGateways.ErrSourceObjectNotFound},
 		&mockMediator{},
 	)
 
@@ -233,10 +233,10 @@ func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) 
 	}
 }
 
-func TestCreatePaste_WhenCloneObjectFails_ThenShouldReturnError(t *testing.T) {
+func TestCreatePaste_WhenHeadObjectFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
-		&mockPasteStorageGateway{cloneErr: errors.New("clone error")},
+		&mockPasteStorageGateway{headErr: errors.New("head error")},
 		&mockMediator{},
 	)
 
@@ -248,34 +248,13 @@ func TestCreatePaste_WhenCloneObjectFails_ThenShouldReturnError(t *testing.T) {
 	})
 
 	if err == nil {
-		t.Fatal("expected error when clone fails, got nil")
+		t.Fatal("expected error when HeadObject fails, got nil")
 	}
-	if err.Error() != "clone error" {
-		t.Errorf("expected error %q, got %q", "clone error", err.Error())
-	}
-}
-
-func TestCreatePaste_WhenUpdateBucketPathFails_ThenShouldReturnError(t *testing.T) {
-	uc := NewCreatePasteUseCase(
-		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl, updatePathErr: errors.New("path update error")}, &mockPasteRepository{}),
-		&mockPasteStorageGateway{},
-		&mockMediator{},
-	)
-
-	_, err := uc.Execute(CreatePasteInput{
-		Code:           "aB3x9Z1q",
-		UserID:         "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-		ExpirationType: pasteEnums.NEVER,
-		Exposure:       pasteDomain.PUBLIC,
-	})
-
-	if err == nil {
-		t.Fatal("expected error when UpdateBucketPath fails, got nil")
-	}
-	if err.Error() != "path update error" {
-		t.Errorf("expected error %q, got %q", "path update error", err.Error())
+	if err.Error() != "head error" {
+		t.Errorf("expected error %q, got %q", "head error", err.Error())
 	}
 }
+
 
 func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	title := "My Paste"

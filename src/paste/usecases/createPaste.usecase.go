@@ -58,8 +58,7 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		return nil, sharedErrors.New(sharedErrors.Unauthorized, "paste code does not belong to this user")
 	}
 
-	finalUrl, err := uc.storageGateway.CloneObject(pasteUrl.BucketPath, input.Code)
-	if err != nil {
+	if err := uc.storageGateway.HeadObject(pasteUrl.BucketPath); err != nil {
 		if errors.Is(err, pasteGateways.ErrSourceObjectNotFound) {
 			return nil, sharedErrors.New(sharedErrors.NotFound, "paste content not found")
 		}
@@ -90,15 +89,14 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 		}
 
 		paste = p
-		return uow.PasteUrlRepository().UpdateBucketPath(input.Code, finalUrl)
+		return nil
 	}); err != nil {
-		_ = uc.storageGateway.DeleteObject(finalUrl)
 		return nil, err
 	}
 
 	go func() {
-		if err := uc.storageGateway.UpdateObjectTags(finalUrl, input.ExpirationType); err != nil {
-			log.Printf("UpdateObjectTags failed for %s: %v", finalUrl, err)
+		if err := uc.storageGateway.UpdateObjectTags(pasteUrl.BucketPath, input.ExpirationType); err != nil {
+			log.Printf("UpdateObjectTags failed for %s: %v", pasteUrl.BucketPath, err)
 		}
 	}()
 

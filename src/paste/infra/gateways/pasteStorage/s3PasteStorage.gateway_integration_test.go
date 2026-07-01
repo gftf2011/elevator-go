@@ -236,8 +236,9 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlAndObjectUrl(t *
 	if objectUrl == "" {
 		t.Error("expected non-empty object URL")
 	}
-	if !strings.Contains(objectUrl, "paste/temp/") {
-		t.Errorf("expected object URL to contain paste/temp/, got %q", objectUrl)
+	expected := fmt.Sprintf("%s/%s/paste/final/aB3x9Z1q.txt", testEndpoint, testBucketName)
+	if objectUrl != expected {
+		t.Errorf("expected object URL %q, got %q", expected, objectUrl)
 	}
 }
 
@@ -318,66 +319,34 @@ func TestGetSignedDownloadUrl_WhenObjectExists_ThenShouldReturnAccessibleUrl(t *
 	}
 }
 
-// --- CloneObject ---
+// --- HeadObject ---
 
-func TestCloneObject_WhenSourceExists_ThenShouldReturnFinalUrlAndObjectShouldBeAccessible(t *testing.T) {
+func TestHeadObject_WhenObjectExists_ThenShouldReturnNil(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	sourceUrl, err := gw.Upload("cloneSource01", "some content")
+	objectUrl, err := gw.Upload("headTest01", "some content")
 	if err != nil {
 		t.Fatalf("unexpected error uploading: %v", err)
 	}
 
-	finalUrl, err := gw.CloneObject(sourceUrl, "cloneCode01")
-
-	if err != nil {
-		t.Fatalf("unexpected error cloning: %v", err)
-	}
-
-	expected := fmt.Sprintf("%s/%s/paste/final/cloneCode01.txt", testEndpoint, testBucketName)
-	if finalUrl != expected {
-		t.Errorf("expected final URL %q, got %q", expected, finalUrl)
-	}
-
-	if !objectExistsRaw(t, finalUrl) {
-		t.Error("expected cloned object to exist at final URL")
+	if err := gw.HeadObject(objectUrl); err != nil {
+		t.Errorf("expected nil error for existing object, got %v", err)
 	}
 }
 
-func TestCloneObject_WhenSourceDoesNotExist_ThenShouldReturnErrSourceObjectNotFound(t *testing.T) {
+func TestHeadObject_WhenObjectDoesNotExist_ThenShouldReturnErrSourceObjectNotFound(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
 	nonExistentUrl := fmt.Sprintf("%s/%s/paste/does-not-exist.txt", testEndpoint, testBucketName)
 
-	_, err := gw.CloneObject(nonExistentUrl, "someCode")
+	err := gw.HeadObject(nonExistentUrl)
 
 	if !errors.Is(err, pasteGateways.ErrSourceObjectNotFound) {
 		t.Errorf("expected ErrSourceObjectNotFound, got %v", err)
-	}
-}
-
-// --- DeleteObject ---
-
-func TestDeleteObject_WhenObjectExists_ThenShouldRemoveIt(t *testing.T) {
-	skipIfShort(t)
-
-	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
-
-	objectUrl, err := gw.Upload("deleteTest01", "to be deleted")
-	if err != nil {
-		t.Fatalf("unexpected error uploading: %v", err)
-	}
-
-	if err := gw.DeleteObject(objectUrl); err != nil {
-		t.Fatalf("unexpected error deleting: %v", err)
-	}
-
-	if objectExistsRaw(t, objectUrl) {
-		t.Error("expected object to be deleted, but it still exists")
 	}
 }
 

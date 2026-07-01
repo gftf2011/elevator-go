@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
-	"github.com/google/uuid"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
@@ -75,7 +73,7 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 }
 
 func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
-	key := fmt.Sprintf("paste/temp/%s_%s.txt", uuid.New().String(), id)
+	key := fmt.Sprintf("paste/final/%s.txt", id)
 
 	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
 		Bucket:          aws.String(g.bucketName),
@@ -91,35 +89,22 @@ func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Du
 	return req.URL, objectUrl, nil
 }
 
-func (g *S3PasteStorageGateway) CloneObject(sourceUrl string, code string) (string, error) {
-	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
-	sourceKey := strings.TrimPrefix(sourceUrl, prefix)
-	destKey := fmt.Sprintf("paste/final/%s.txt", code)
-
-	_, err := g.client.CopyObject(context.Background(), &s3.CopyObjectInput{
-		Bucket:     aws.String(g.bucketName),
-		CopySource: aws.String(g.bucketName + "/" + url.PathEscape(sourceKey)),
-		Key:        aws.String(destKey),
-	})
-	if err != nil {
-		var apiErr smithy.APIError
-		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchKey" {
-			return "", pasteGateways.ErrSourceObjectNotFound
-		}
-		return "", err
-	}
-
-	return fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, destKey), nil
-}
-
-func (g *S3PasteStorageGateway) DeleteObject(objectUrl string) error {
+func (g *S3PasteStorageGateway) HeadObject(objectUrl string) error {
 	prefix := fmt.Sprintf("%s/%s/", g.internalEndpoint, g.bucketName)
 	key := strings.TrimPrefix(objectUrl, prefix)
-	_, err := g.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+
+	_, err := g.client.HeadObject(context.Background(), &s3.HeadObjectInput{
 		Bucket: aws.String(g.bucketName),
 		Key:    aws.String(key),
 	})
-	return err
+	if err != nil {
+		var apiErr smithy.APIError
+		if errors.As(err, &apiErr) && (apiErr.ErrorCode() == "NotFound" || apiErr.ErrorCode() == "NoSuchKey") {
+			return pasteGateways.ErrSourceObjectNotFound
+		}
+		return err
+	}
+	return nil
 }
 
 func (g *S3PasteStorageGateway) GetSignedDownloadUrl(objectUrl string, expiration time.Duration) (string, error) {

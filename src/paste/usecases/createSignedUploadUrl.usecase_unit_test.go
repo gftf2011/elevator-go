@@ -26,8 +26,7 @@ type mockPasteStorageGateway struct {
 	uploadUrl   string
 	objectUrl   string
 	err         error
-	cloneUrl    string
-	cloneErr    error
+	headErr     error
 	downloadUrl string
 	downloadErr error
 }
@@ -39,10 +38,7 @@ func (m *mockPasteStorageGateway) GetSignedUploadUrl(_ string, _ time.Duration) 
 func (m *mockPasteStorageGateway) UpdateObjectTags(_ string, _ pasteEnums.EXPIRATION_TYPE) error {
 	return m.err
 }
-func (m *mockPasteStorageGateway) CloneObject(_ string, _ string) (string, error) {
-	return m.cloneUrl, m.cloneErr
-}
-func (m *mockPasteStorageGateway) DeleteObject(_ string) error { return nil }
+func (m *mockPasteStorageGateway) HeadObject(_ string) error { return m.headErr }
 func (m *mockPasteStorageGateway) GetSignedDownloadUrl(_ string, _ time.Duration) (string, error) {
 	return m.downloadUrl, m.downloadErr
 }

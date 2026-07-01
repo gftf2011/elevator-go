@@ -72,21 +72,26 @@ var expirationTypeNames = map[pasteEnums.EXPIRATION_TYPE]string{
 	pasteEnums.ONE_YEAR:    "ONE_YEAR",
 }
 
-func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, string, error) {
+const maxUploadBytes = 128 * 1024
+
+func (g *S3PasteStorageGateway) GetSignedUploadUrl(id string, expiration time.Duration) (string, map[string]string, string, error) {
 	key := fmt.Sprintf("paste/final/%s.txt", id)
 
-	req, err := g.presignClient.PresignPutObject(context.Background(), &s3.PutObjectInput{
-		Bucket:          aws.String(g.bucketName),
-		Key:             aws.String(key),
-		ContentType:     aws.String("text/plain"),
-		ContentEncoding: aws.String("gzip"),
-	}, s3.WithPresignExpires(expiration))
+	req, err := g.presignClient.PresignPostObject(context.Background(), &s3.PutObjectInput{
+		Bucket: aws.String(g.bucketName),
+		Key:    aws.String(key),
+	}, func(o *s3.PresignPostOptions) {
+		o.Expires = expiration
+		o.Conditions = []any{
+			[]any{"content-length-range", 1, maxUploadBytes},
+		}
+	})
 	if err != nil {
-		return "", "", err
+		return "", nil, "", err
 	}
 
 	objectUrl := fmt.Sprintf("%s/%s/%s", g.internalEndpoint, g.bucketName, key)
-	return req.URL, objectUrl, nil
+	return req.URL, req.Values, objectUrl, nil
 }
 
 func (g *S3PasteStorageGateway) HeadObject(objectUrl string) error {
@@ -112,8 +117,10 @@ func (g *S3PasteStorageGateway) GetSignedDownloadUrl(objectUrl string, expiratio
 	key := strings.TrimPrefix(objectUrl, prefix)
 
 	req, err := g.presignClient.PresignGetObject(context.Background(), &s3.GetObjectInput{
-		Bucket: aws.String(g.bucketName),
-		Key:    aws.String(key),
+		Bucket:                  aws.String(g.bucketName),
+		Key:                     aws.String(key),
+		ResponseContentType:     aws.String("text/plain"),
+		ResponseContentEncoding: aws.String("gzip"),
 	}, s3.WithPresignExpires(expiration))
 	if err != nil {
 		return "", err

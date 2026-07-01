@@ -11,7 +11,7 @@ var ErrSourceObjectNotFound = errors.New("source object not found")
 
 type PasteStorageGateway interface {
 	Upload(id string, text string) (string, error)
-	GetSignedUploadUrl(id string, expiration time.Duration) (uploadUrl string, objectUrl string, err error)
+	GetSignedUploadUrl(id string, expiration time.Duration) (uploadUrl string, uploadFields map[string]string, objectUrl string, err error)
 	UpdateObjectTags(objectUrl string, expirationType pasteEnums.EXPIRATION_TYPE) error
 	HeadObject(objectUrl string) error
 	GetSignedDownloadUrl(objectUrl string, expiration time.Duration) (string, error)

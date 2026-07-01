@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strings"
@@ -220,18 +221,27 @@ func TestUpload_WhenCalledWithSameId_ThenShouldOverwriteObject(t *testing.T) {
 
 // --- GetSignedUploadUrl ---
 
-func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlAndObjectUrl(t *testing.T) {
+func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlFieldsAndObjectUrl(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	uploadUrl, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
+	uploadUrl, uploadFields, objectUrl, err := gw.GetSignedUploadUrl("aB3x9Z1q", 15*time.Minute)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if uploadUrl == "" {
 		t.Error("expected non-empty upload URL")
+	}
+	if len(uploadFields) == 0 {
+		t.Error("expected non-empty upload fields")
+	}
+	if uploadFields["policy"] == "" {
+		t.Error("expected policy field in upload fields")
+	}
+	if uploadFields["key"] == "" {
+		t.Error("expected key field in upload fields")
 	}
 	if objectUrl == "" {
 		t.Error("expected non-empty object URL")
@@ -242,41 +252,56 @@ func TestGetSignedUploadUrl_WhenCalled_ThenShouldReturnUploadUrlAndObjectUrl(t *
 	}
 }
 
-func TestGetSignedUploadUrl_WhenFilePut_ThenShouldUploadSuccessfully(t *testing.T) {
+func TestGetSignedUploadUrl_WhenFilePosted_ThenShouldUploadSuccessfully(t *testing.T) {
 	skipIfShort(t)
 
 	gw := NewS3PasteStorageGateway(testS3Client, s3.NewPresignClient(testS3Client), testBucketName, testEndpoint)
 
-	uploadUrl, objectUrl, err := gw.GetSignedUploadUrl("presignUpload01", 15*time.Minute)
+	uploadUrl, uploadFields, objectUrl, err := gw.GetSignedUploadUrl("presignUpload01", 15*time.Minute)
 	if err != nil {
-		t.Fatalf("unexpected error getting presigned PUT: %v", err)
+		t.Fatalf("unexpected error getting presigned POST: %v", err)
 	}
 
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	var content bytes.Buffer
+	gz := gzip.NewWriter(&content)
 	gz.Write([]byte("Hello, World!"))
 	gz.Close()
 
-	req, err := http.NewRequest(http.MethodPut, uploadUrl, &buf)
-	if err != nil {
-		t.Fatalf("failed to build PUT request: %v", err)
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	for k, v := range uploadFields {
+		if err := writer.WriteField(k, v); err != nil {
+			t.Fatalf("failed to write field %s: %v", k, err)
+		}
 	}
-	req.Header.Set("Content-Type", "text/plain")
-	req.Header.Set("Content-Encoding", "gzip")
+	part, err := writer.CreateFormFile("file", uploadFields["key"])
+	if err != nil {
+		t.Fatalf("failed to create form file: %v", err)
+	}
+	if _, err := part.Write(content.Bytes()); err != nil {
+		t.Fatalf("failed to write file content: %v", err)
+	}
+	writer.Close()
+
+	req, err := http.NewRequest(http.MethodPost, uploadUrl, body)
+	if err != nil {
+		t.Fatalf("failed to build POST request: %v", err)
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		t.Fatalf("failed to PUT to presigned URL: %v", err)
+		t.Fatalf("failed to POST to presigned URL: %v", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("expected 200 on PUT, got %d: %s", resp.StatusCode, body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		respBody, _ := io.ReadAll(resp.Body)
+		t.Fatalf("expected 2xx on POST, got %d: %s", resp.StatusCode, respBody)
 	}
 
 	if !objectExistsRaw(t, objectUrl) {
-		t.Error("expected object to exist after PUT upload")
+		t.Error("expected object to exist after POST upload")
 	}
 }
 

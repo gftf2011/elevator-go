@@ -5,9 +5,42 @@ import { check, group, sleep } from 'k6';
 // setup() uploads PASTE_POOL_SIZE pastes so VUs always have real content to fetch.
 // After the first cache miss per code, Redis serves all subsequent reads.
 
-const BASE_URL   = __ENV.BASE_URL || 'http://host.docker.internal:8080/api/v1';
+const BASE_URL      = __ENV.BASE_URL || 'http://host.docker.internal:8080/api/v1';
 const PASTE_CONTENT = open('../testing/paste.txt.gz', 'b');
 const PASTE_POOL_SIZE = 20;
+
+// Same manual multipart builder as upload-load.js — Go map iteration is random
+// so k6's automatic form encoding drops the 'key' field ~75% of the time.
+const BOUNDARY = 'k6s3formdata';
+
+function asciiToBytes(str) {
+  const b = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) b[i] = str.charCodeAt(i) & 0xff;
+  return b;
+}
+
+function buildS3PostBody(fields) {
+  const fieldOrder = [
+    'key', 'policy',
+    'X-Amz-Algorithm', 'X-Amz-Credential', 'X-Amz-Date', 'X-Amz-Signature',
+  ];
+  let textPart = '';
+  for (const name of fieldOrder) {
+    textPart += `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${fields[name]}\r\n`;
+  }
+  textPart += `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="content.gz"\r\nContent-Type: application/octet-stream\r\n\r\n`;
+  const closing = `\r\n--${BOUNDARY}--\r\n`;
+
+  const textBytes    = asciiToBytes(textPart);
+  const fileBytes    = new Uint8Array(PASTE_CONTENT);
+  const closingBytes = asciiToBytes(closing);
+
+  const buf = new Uint8Array(textBytes.byteLength + fileBytes.byteLength + closingBytes.byteLength);
+  buf.set(textBytes,    0);
+  buf.set(fileBytes,    textBytes.byteLength);
+  buf.set(closingBytes, textBytes.byteLength + fileBytes.byteLength);
+  return buf.buffer;
+}
 
 export const options = {
   scenarios: {
@@ -29,10 +62,13 @@ export const options = {
 
 function signIn(email, nickname) {
   const headers = { 'Content-Type': 'application/json' };
-  http.post(`${BASE_URL}/sign-up`, JSON.stringify({ nickname, email, password: 'Secret@123' }), { headers });
+  http.post(`${BASE_URL}/sign-up`, JSON.stringify({ nickname, email, password: 'Secret@123' }), {
+    headers,
+    responseCallback: http.expectedStatuses(200, 201, 400, 409),
+  });
   const res = http.post(`${BASE_URL}/sign-in`, JSON.stringify({ email, password: 'Secret@123' }), { headers });
   if (res.status !== 200) throw new Error(`sign-in failed: ${res.status} — ${res.body}`);
-  return res.json('token');
+  return res.json().token;
 }
 
 function uploadPaste(token) {
@@ -45,13 +81,15 @@ function uploadPaste(token) {
   );
   if (urlRes.status !== 201) return null;
 
-  const uploadUrl = urlRes.json('upload_url');
-  const code = urlRes.json('code');
+  const b        = urlRes.json();
+  const uploadUrl  = b.upload_url;
+  const uploadFields = JSON.parse(JSON.stringify(b.upload_fields));
+  const code       = b.code;
 
-  const putRes = http.put(uploadUrl, PASTE_CONTENT, {
-    headers: { 'Content-Type': 'text/plain', 'Content-Encoding': 'gzip' },
+  const postRes = http.post(uploadUrl, buildS3PostBody(uploadFields), {
+    headers: { 'Content-Type': `multipart/form-data; boundary=${BOUNDARY}` },
   });
-  if (putRes.status !== 200) return null;
+  if (postRes.status < 200 || postRes.status >= 300) return null;
 
   const finalRes = http.post(
     `${BASE_URL}/paste/create`,
@@ -95,7 +133,7 @@ export default function (data) {
     });
     check(res, { 'get_paste → 200': r => r.status === 200 });
     if (res.status !== 200) return;
-    downloadUrl = res.json('download_url');
+    downloadUrl = res.json().download_url;
   });
 
   if (!downloadUrl) return;

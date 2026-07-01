@@ -423,8 +423,15 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSign
 	if body["upload_url"] == "" || body["upload_url"] == nil {
 		t.Error("expected non-empty upload_url in response")
 	}
-	if _, present := body["upload_fields"]; present {
-		t.Error("upload_fields should not be present in response")
+	fields, ok := body["upload_fields"].(map[string]any)
+	if !ok || len(fields) == 0 {
+		t.Error("expected non-empty upload_fields in response")
+	}
+	if fields["policy"] == "" || fields["policy"] == nil {
+		t.Error("expected policy in upload_fields")
+	}
+	if fields["key"] == "" || fields["key"] == nil {
+		t.Error("expected key in upload_fields")
 	}
 }
 

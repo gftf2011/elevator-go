@@ -16,8 +16,9 @@ type CreateSignedUploadUrlInput struct {
 }
 
 type CreateSignedUploadUrlOutput struct {
-	Code      string
-	UploadUrl string
+	Code         string
+	UploadUrl    string
+	UploadFields map[string]string
 }
 
 type CreateSignedUploadUrlUseCase struct {
@@ -41,7 +42,7 @@ func NewCreateSignedUploadUrlUseCase(
 func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput) (*CreateSignedUploadUrlOutput, error) {
 	code := uc.pasteGateway.GetId()
 
-	uploadUrl, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
+	uploadUrl, uploadFields, objectUrl, err := uc.storageGateway.GetSignedUploadUrl(code, input.Expiration)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,8 @@ func (uc *CreateSignedUploadUrlUseCase) Execute(input CreateSignedUploadUrlInput
 	}
 
 	return &CreateSignedUploadUrlOutput{
-		Code:      code,
-		UploadUrl: uploadUrl,
+		Code:         code,
+		UploadUrl:    uploadUrl,
+		UploadFields: uploadFields,
 	}, nil
 }

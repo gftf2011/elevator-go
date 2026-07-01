@@ -43,14 +43,42 @@ Authorization: Bearer {{token}}
   "expiration_seconds": 900
 }
 
-#####################################################
-### Upload File to Presigned URL (PUT, max 2 MB)  ###
-#####################################################
-PUT {{createUploadUrl.response.body.upload_url}}
-Content-Type: text/plain
-Content-Encoding: gzip
+#######################################################
+### Upload File to Presigned URL (POST, max 128 KB) ###
+#######################################################
+POST {{createUploadUrl.response.body.upload_url}}
+Content-Type: multipart/form-data; boundary=----k6s3formdata
+
+------k6s3formdata
+Content-Disposition: form-data; name="key"
+
+{{createUploadUrl.response.body.upload_fields.key}}
+------k6s3formdata
+Content-Disposition: form-data; name="policy"
+
+{{createUploadUrl.response.body.upload_fields.policy}}
+------k6s3formdata
+Content-Disposition: form-data; name="X-Amz-Algorithm"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Algorithm}}
+------k6s3formdata
+Content-Disposition: form-data; name="X-Amz-Credential"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Credential}}
+------k6s3formdata
+Content-Disposition: form-data; name="X-Amz-Date"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Date}}
+------k6s3formdata
+Content-Disposition: form-data; name="X-Amz-Signature"
+
+{{createUploadUrl.response.body.upload_fields.X-Amz-Signature}}
+------k6s3formdata
+Content-Disposition: form-data; name="file"; filename="paste.txt.gz"
+Content-Type: application/octet-stream
 
 < ./testing/paste.txt.gz
+------k6s3formdata--
 
 ####################
 ### Create Paste ###
@@ -79,73 +107,3 @@ Authorization: Bearer {{token}}
 ### Download Paste Content from S3     ###
 ##########################################
 GET {{getPaste.response.body.download_url}}
-
-###########################################################################
-### [Fix #1] Step 1 — Create signed upload URL (no upload will follow) ###
-###########################################################################
-# @name fix1UploadUrl
-POST {{baseUrl}}/paste/create/upload-url
-Content-Type: application/json
-Authorization: Bearer {{token}}
-
-{
-  "expiration_seconds": 900
-}
-
-###########################################################################
-### [Fix #1] Step 2 — Try to create paste without uploading (expects 404) ###
-### S3 object does not exist yet, so CreatePaste must reject the request. ###
-###########################################################################
-POST {{baseUrl}}/paste/create
-Content-Type: application/json
-Authorization: Bearer {{token}}
-
-{
-  "code": "{{fix1UploadUrl.response.body.code}}",
-  "expiration_type": 0,
-  "exposure": 0
-}
-
-###########################################################################
-### [Fix #4] Step 1 — Create signed upload URL                        ###
-###########################################################################
-# @name fix4UploadUrl
-POST {{baseUrl}}/paste/create/upload-url
-Content-Type: application/json
-Authorization: Bearer {{token}}
-
-{
-  "expiration_seconds": 900
-}
-
-###########################################################################
-### [Fix #4] Step 2 — Upload original content to presigned URL         ###
-###########################################################################
-PUT {{fix4UploadUrl.response.body.upload_url}}
-Content-Type: text/plain
-Content-Encoding: gzip
-
-< ./testing/paste.txt.gz
-
-###########################################################################
-### [Fix #4] Step 3 — Finalize paste (clone moves content to final key) ###
-###########################################################################
-POST {{baseUrl}}/paste/create
-Content-Type: application/json
-Authorization: Bearer {{token}}
-
-{
-  "code": "{{fix4UploadUrl.response.body.code}}",
-  "expiration_type": 0,
-  "exposure": 0
-}
-
-###########################################################################
-### [Fix #4] Step 4 — Re-upload to original key (attack simulation)    ###
-### Expects 400: MinIO rejects the request because the presigned URL    ###
-### was signed with Content-Encoding: gzip, which is absent here.      ###
-###########################################################################
-PUT {{fix4UploadUrl.response.body.upload_url}}
-Content-Type: text/plain
-
-Tampered content — should have no effect.

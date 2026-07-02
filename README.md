@@ -1,4 +1,4 @@
-# elevator-go
+# Paste Bin Go Clone
 
 A pastebin backend service written in Go, following clean architecture principles.
 

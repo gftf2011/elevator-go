@@ -8,7 +8,6 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
-	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
@@ -31,18 +30,15 @@ type CreatePasteOutput struct {
 type CreatePasteUseCase struct {
 	uow            sharedPorts.UnitOfWork
 	storageGateway pasteGateways.PasteStorageGateway
-	mediator       sharedEvents.EventMediator
 }
 
 func NewCreatePasteUseCase(
 	uow sharedPorts.UnitOfWork,
 	storageGateway pasteGateways.PasteStorageGateway,
-	mediator sharedEvents.EventMediator,
 ) *CreatePasteUseCase {
 	return &CreatePasteUseCase{
 		uow:            uow,
 		storageGateway: storageGateway,
-		mediator:       mediator,
 	}
 }
 
@@ -99,10 +95,6 @@ func (uc *CreatePasteUseCase) Execute(input CreatePasteInput) (*CreatePasteOutpu
 			log.Printf("UpdateObjectTags failed for %s: %v", pasteUrl.BucketPath, err)
 		}
 	}()
-
-	for _, event := range paste.PullEvents() {
-		uc.mediator.Publish(event)
-	}
 
 	return &CreatePasteOutput{Paste: paste}, nil
 }

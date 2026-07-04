@@ -3,9 +3,8 @@ package enums
 type EXPIRATION_TYPE int
 
 const (
-	NEVER           EXPIRATION_TYPE = iota
-	BURN_AFTER_READ EXPIRATION_TYPE = iota
-	TEN_MINUTES     EXPIRATION_TYPE = iota
+	NEVER       EXPIRATION_TYPE = iota
+	TEN_MINUTES EXPIRATION_TYPE = iota
 	ONE_HOUR        EXPIRATION_TYPE = iota
 	ONE_DAY         EXPIRATION_TYPE = iota
 	ONE_WEEK        EXPIRATION_TYPE = iota

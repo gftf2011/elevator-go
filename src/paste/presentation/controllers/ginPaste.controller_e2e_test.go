@@ -34,7 +34,6 @@ import (
 	infraPasteStorage "paste-bin-go/src/paste/infra/gateways/pasteStorage"
 	infraPasteRepo "paste-bin-go/src/paste/infra/repositories/paste"
 	infraPasteUrlRepo "paste-bin-go/src/paste/infra/repositories/pasteUrl"
-	sharedMediator "paste-bin-go/src/shared/infra/mediator"
 	sharedUow "paste-bin-go/src/shared/infra/uow"
 	infraUserRepo "paste-bin-go/src/user/infra/repositories/user"
 )
@@ -191,7 +190,6 @@ func buildTestRouter() *gin.Engine {
 		sharedUow.NewGormUnitOfWork(testDB, testCacheRedis),
 		infraPasteGw.NewRedisPasteGateway(testRedis),
 		infraPasteStorage.NewS3PasteStorageGateway(testS3, s3.NewPresignClient(testS3), testBucket, testMinioEndpoint),
-		sharedMediator.NewInMemoryMediator(),
 	)
 	router := gin.New()
 	ctrl.RegisterRoutes(router.Group("/api"), injectUserID(e2eUserID))

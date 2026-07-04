@@ -10,7 +10,6 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	pasteRepositories "paste-bin-go/src/paste/domain/repositories"
-	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 	userDomain "paste-bin-go/src/user/domain"
@@ -22,11 +21,6 @@ type mockUserRepository struct{}
 func (m *mockUserRepository) Save(_ *userDomain.User) error                  { return nil }
 func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)    { return nil, nil }
 func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return nil, nil }
-
-type mockMediator struct{}
-
-func (m *mockMediator) Subscribe(_ string, _ sharedEvents.EventHandler) {}
-func (m *mockMediator) Publish(_ sharedEvents.Event)                    {}
 
 type mockPasteRepository struct {
 	existing        *pasteDomain.Paste
@@ -84,7 +78,6 @@ func TestCreatePaste_WhenPasteUrlIsNotFound_ThenShouldReturnError(t *testing.T) 
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: nil}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -110,7 +103,6 @@ func TestCreatePaste_WhenCodeAlreadyExists_ThenShouldReturnConflictError(t *test
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{err: pasteRepositories.ErrDuplicatePasteCode}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -136,7 +128,6 @@ func TestCreatePaste_WhenPasteIsInvalid_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	emptyTitle := ""
@@ -157,7 +148,6 @@ func TestCreatePaste_WhenRepositorySaveFails_ThenShouldReturnError(t *testing.T)
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{err: errors.New("database error")}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -185,7 +175,6 @@ func TestCreatePaste_WhenCodeBelongsToDifferentUser_ThenShouldReturnError(t *tes
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: otherUserPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -211,7 +200,6 @@ func TestCreatePaste_WhenObjectDoesNotExist_ThenShouldReturnError(t *testing.T) 
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{headErr: pasteGateways.ErrSourceObjectNotFound},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -237,7 +225,6 @@ func TestCreatePaste_WhenHeadObjectFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{headErr: errors.New("head error")},
-		&mockMediator{},
 	)
 
 	_, err := uc.Execute(CreatePasteInput{
@@ -266,7 +253,6 @@ func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	input := CreatePasteInput{
@@ -312,7 +298,6 @@ func TestCreatePaste_WhenCreatedWithMinimalParameters_ThenShouldReturnCreatedPas
 	uc := NewCreatePasteUseCase(
 		newUowWith(&mockPasteUrlRepository{pasteUrl: validPasteUrl}, &mockPasteRepository{}),
 		&mockPasteStorageGateway{},
-		&mockMediator{},
 	)
 
 	output, err := uc.Execute(CreatePasteInput{

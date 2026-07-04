@@ -78,13 +78,5 @@ func (uc *GetPasteUseCase) Execute(input GetPasteInput) (*GetPasteOutput, error)
 		return nil, err
 	}
 
-	if paste.IsBurnAfterRead() {
-		if err := uc.uow.Do(func(uow sharedPorts.UnitOfWork) error {
-			return uow.PasteRepository().DeleteByCode(input.Code)
-		}); err != nil {
-			return nil, err
-		}
-	}
-
 	return &GetPasteOutput{Paste: paste, DownloadUrl: downloadUrl}, nil
 }

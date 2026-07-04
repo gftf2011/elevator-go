@@ -9,7 +9,6 @@ import (
 	pasteBatches "paste-bin-go/src/paste/presentation/batches"
 	pasteControllers "paste-bin-go/src/paste/presentation/controllers"
 	pasteUsecases "paste-bin-go/src/paste/usecases"
-	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
 
@@ -20,12 +19,11 @@ func NewController(
 	s3PresignClient *s3.PresignClient,
 	bucketName string,
 	internalEndpoint string,
-	mediator sharedEvents.EventMediator,
 ) *pasteControllers.PasteController {
 	pasteGateway := infraPasteGateway.NewRedisPasteGateway(redisClient)
 	storageGateway := infraPasteStorage.NewS3PasteStorageGateway(s3Client, s3PresignClient, bucketName, internalEndpoint)
 
-	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway, mediator)
+	return pasteControllers.NewPasteController(uow, pasteGateway, storageGateway)
 }
 
 func NewSeedPasteCodeBatch(

@@ -49,15 +49,6 @@ func newExpiredPaste(code, userID string) *pasteDomain.Paste {
 	return p
 }
 
-func newBurnAfterReadPaste(code, userID string) *pasteDomain.Paste {
-	p, _ := pasteDomain.Paste{}.Existing(
-		uuid.New(), code, userID, strPtr("Test Paste"),
-		pasteEnums.BURN_AFTER_READ, pasteDomain.PUBLIC,
-		nil, nil, nil, nil, time.Now(),
-	)
-	return p
-}
-
 func newPasswordPaste(code, userID, password string) *pasteDomain.Paste {
 	p, _ := pasteDomain.Paste{}.New(
 		code, userID, nil, nil, pasteDomain.PUBLIC, nil, &password, nil,
@@ -268,20 +259,3 @@ func TestGetPaste_WhenCorrectPasswordProvided_ThenShouldReturnPaste(t *testing.T
 	}
 }
 
-func TestGetPaste_WhenBurnAfterRead_ThenShouldReturnDownloadUrlAndDeletePaste(t *testing.T) {
-	expectedUrl := "https://s3.amazonaws.com/bucket/paste/final/aB3x9Z1q.txt?X-Amz-Signature=abc"
-	pasteRepo := &mockPasteRepository{existing: newBurnAfterReadPaste("aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890")}
-	uc := NewGetPasteUseCase(
-		newGetUow(pasteRepo, &mockPasteUrlRepository{pasteUrl: validPasteUrlForGet}),
-		&mockPasteStorageGateway{downloadUrl: expectedUrl},
-	)
-
-	output, err := uc.Execute(GetPasteInput{Code: "aB3x9Z1q", UserID: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"})
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if output.DownloadUrl != expectedUrl {
-		t.Errorf("expected download_url %q, got %q", expectedUrl, output.DownloadUrl)
-	}
-}

@@ -247,20 +247,6 @@ func TestExistingPaste_WhenCreatedWithMinimalParameters_ThenShouldReturnPaste(t 
 	}
 }
 
-func TestExistingPaste_WhenCreated_ThenShouldNotPushEvents(t *testing.T) {
-	title := "My Paste"
-	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
-
-	paste, err := Paste{}.Existing(uuid.New(), "aB3x9Z1q", "a1b2c3d4-e5f6-7890-abcd-ef1234567890", &title, pasteEnums.NEVER, PUBLIC, nil, nil, nil, nil, createdAt)
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if events := paste.PullEvents(); len(events) != 0 {
-		t.Errorf("expected no events, got %d", len(events))
-	}
-}
-
 func TestExistingPaste_WhenPasswordIsProvided_ThenShouldStoreItAsIs(t *testing.T) {
 	title := "My Paste"
 	hashedPassword := "already-hashed-value"
@@ -299,17 +285,6 @@ func TestIsExpired_WhenExpirationTypeIsNever_ThenShouldReturnFalse(t *testing.T)
 
 	if paste.IsExpired() {
 		t.Error("expected IsExpired to return false for pasteEnums.NEVER expiration type")
-	}
-}
-
-func TestIsExpired_WhenExpirationTypeIsBurnAfterRead_ThenShouldReturnFalse(t *testing.T) {
-	paste := &Paste{
-		CreatedAt:      time.Now().Add(-100 * 365 * 24 * time.Hour),
-		ExpirationType: pasteEnums.BURN_AFTER_READ,
-	}
-
-	if paste.IsExpired() {
-		t.Error("expected IsExpired to return false for pasteEnums.BURN_AFTER_READ expiration type")
 	}
 }
 

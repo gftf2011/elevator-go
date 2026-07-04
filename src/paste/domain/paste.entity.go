@@ -11,9 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
-	pasteEvents "paste-bin-go/src/paste/domain/events"
 	"paste-bin-go/src/paste/domain/validation"
-	sharedEvents "paste-bin-go/src/shared/domain/events"
 	"paste-bin-go/src/shared/domain/notification"
 )
 
@@ -109,8 +107,6 @@ func (Paste) New(code string, userId string, title *string, expirationType *past
 		Tags:           tags,
 	}
 
-	paste.events = append(paste.events, pasteEvents.NewPasteCreatedEvent(paste.ID.String(), paste.ExpirationType, paste.CreatedAt))
-
 	return paste, nil
 }
 
@@ -149,16 +145,6 @@ func (Paste) Existing(
 		Salt:           salt,
 		Tags:           tags,
 	}, nil
-}
-
-func (p *Paste) PullEvents() []sharedEvents.Event {
-	evts := p.events
-	p.events = nil
-	return evts
-}
-
-func (p *Paste) IsBurnAfterRead() bool {
-	return p.ExpirationType == pasteEnums.BURN_AFTER_READ
 }
 
 func (p *Paste) IsExpired() bool {
@@ -217,5 +203,4 @@ type Paste struct {
 	Password       *string
 	Salt           *string
 	Tags           *[]string
-	events         []sharedEvents.Event
 }

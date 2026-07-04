@@ -12,7 +12,6 @@ import (
 	pasteEnums "paste-bin-go/src/paste/domain/enums"
 	pasteGateways "paste-bin-go/src/paste/domain/gateways"
 	"paste-bin-go/src/paste/usecases"
-	sharedEvents "paste-bin-go/src/shared/domain/events"
 	sharedErrors "paste-bin-go/src/shared/usecases/errors"
 	sharedPorts "paste-bin-go/src/shared/usecases/ports"
 )
@@ -28,11 +27,10 @@ func NewPasteController(
 	uow sharedPorts.UnitOfWork,
 	pasteGateway pasteGateways.PasteGateway,
 	storageGateway pasteGateways.PasteStorageGateway,
-	mediator sharedEvents.EventMediator,
 ) *PasteController {
 	return &PasteController{
 		createPasteUseCase: usecases.NewCreatePasteUseCase(
-			uow, storageGateway, mediator,
+			uow, storageGateway,
 		),
 		createSignedUploadUrlUseCase: usecases.NewCreateSignedUploadUrlUseCase(
 			uow, pasteGateway, storageGateway,
@@ -49,7 +47,7 @@ type createSignedUploadUrlRequest struct {
 type createPasteRequest struct {
 	Code           string                     `json:"code" binding:"required"`
 	Title          *string                    `json:"title"`
-	ExpirationType pasteEnums.EXPIRATION_TYPE `json:"expiration_type" binding:"min=0,max=10"`
+	ExpirationType pasteEnums.EXPIRATION_TYPE `json:"expiration_type" binding:"min=0,max=9"`
 	Exposure       pasteDomain.EXPOSURE       `json:"exposure" binding:"min=0,max=2"`
 	Folder         *string                    `json:"folder"`
 	Password       *string                    `json:"password"`

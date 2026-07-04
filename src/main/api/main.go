@@ -18,7 +18,6 @@ import (
 	infraPasteRepo "paste-bin-go/src/paste/infra/repositories/paste"
 	infraPasteUrlRepo "paste-bin-go/src/paste/infra/repositories/pasteUrl"
 	infraUserRepo "paste-bin-go/src/user/infra/repositories/user"
-	sharedMediator "paste-bin-go/src/shared/infra/mediator"
 	sharedUow "paste-bin-go/src/shared/infra/uow"
 	sharedMiddleware "paste-bin-go/src/shared/presentation/middleware"
 	infraTokenGateway "paste-bin-go/src/user/infra/gateways/token"
@@ -57,7 +56,6 @@ func main() {
 	}
 
 	uow := sharedUow.NewGormUnitOfWork(db.Postgres.DB, db.PastesCache.Client)
-	mediator := sharedMediator.NewInMemoryMediator()
 
 	jwtSecret := mustEnv("JWT_SECRET")
 	jwtIssuer := mustEnv("JWT_ISSUER")
@@ -67,7 +65,7 @@ func main() {
 	tokenGateway := infraTokenGateway.NewJWTGateway(jwtSecret, jwtExpiration, jwtIssuer, jwtAudience)
 
 	userCtrl := mainUser.NewController(uow, tokenGateway)
-	pasteCtrl := mainPaste.NewController(uow, db.Redis.Client, s3Client, s3PresignClient, mustEnv("S3_BUCKET"), mustEnv("AWS_ENDPOINT_URL"), mediator)
+	pasteCtrl := mainPaste.NewController(uow, db.Redis.Client, s3Client, s3PresignClient, mustEnv("S3_BUCKET"), mustEnv("AWS_ENDPOINT_URL"))
 
 	router := gin.New()
 	router.Use(gin.Recovery())

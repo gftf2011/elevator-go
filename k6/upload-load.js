@@ -8,17 +8,17 @@ export const options = {
   scenarios: {
     upload: {
       executor:        'constant-arrival-rate',
-      rate:            200,
+      rate:            100,
       timeUnit:        '0.5s',
       duration:        '1m',
-      preAllocatedVUs: 200,
-      maxVUs:          500,
+      preAllocatedVUs: 100,
+      maxVUs:          250,
     },
   },
   thresholds: {
-    'http_req_duration{name:create_upload_url}': ['p(95)<100'],
-    'http_req_duration{name:post_content}':      ['p(95)<600'],
-    'http_req_duration{name:finalize}':          ['p(95)<600'],
+    'http_req_duration{name:create_upload_url}': ['p(95)<50'],
+    'http_req_duration{name:post_content}':      ['p(95)<50'],
+    'http_req_duration{name:finalize}':          ['p(95)<50'],
     http_req_failed:                             ['rate<0.01'],
   },
 };

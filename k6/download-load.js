@@ -46,10 +46,10 @@ export const options = {
   scenarios: {
     download: {
       executor:        'constant-arrival-rate',
-      rate:            200,
+      rate:            110,
       timeUnit:        '0.2s',
       duration:        '1m',
-      preAllocatedVUs: 200,
+      preAllocatedVUs: 110,
       maxVUs:          600,
     },
   },

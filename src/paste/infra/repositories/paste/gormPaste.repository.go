@@ -163,6 +163,22 @@ func (r *GormPasteRepository) FindPublic() ([]*domain.Paste, error) {
 	return pastes, nil
 }
 
+func (r *GormPasteRepository) FindByUserID(userID string) ([]*domain.Paste, error) {
+	var models []pasteModel
+	if err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	pastes := make([]*domain.Paste, 0, len(models))
+	for i := range models {
+		p, err := toDomain(&models[i])
+		if err != nil {
+			return nil, err
+		}
+		pastes = append(pastes, p)
+	}
+	return pastes, nil
+}
+
 func (r *GormPasteRepository) FindByCode(code string) (*domain.Paste, error) {
 	var model pasteModel
 	err := r.db.Where("code = ?", code).First(&model).Error

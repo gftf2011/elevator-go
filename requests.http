@@ -30,6 +30,12 @@ Content-Type: application/json
 ##########################
 GET {{baseUrl}}/paste?page=1&pageSize=20
 
+########################
+### Get My Pastes    ###
+########################
+GET {{baseUrl}}/paste/me?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
 ################################
 ### Create Signed Upload URL ###
 ################################

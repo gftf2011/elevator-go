@@ -24,6 +24,7 @@ type PasteController struct {
 	createSignedUploadUrlUseCase *usecases.CreateSignedUploadUrlUseCase
 	getPasteUseCase              *usecases.GetPasteUseCase
 	getPublicPastesUseCase       *usecases.GetPublicPastesUseCase
+	getUserPastesUseCase         *usecases.GetUserPastesUseCase
 }
 
 func NewPasteController(
@@ -40,6 +41,7 @@ func NewPasteController(
 		),
 		getPasteUseCase:        usecases.NewGetPasteUseCase(uow, storageGateway),
 		getPublicPastesUseCase: usecases.NewGetPublicPastesUseCase(uow),
+		getUserPastesUseCase:   usecases.NewGetUserPastesUseCase(uow),
 	}
 }
 
@@ -162,6 +164,36 @@ func (c *PasteController) GetPastes(ctx *gin.Context) {
 	})
 }
 
+func (c *PasteController) GetUserPastes(ctx *gin.Context) {
+	userID := ctx.GetString("userID")
+
+	page := queryInt(ctx, "page", 1)
+	pageSize := min(queryInt(ctx, "pageSize", 20), maxPageSize)
+
+	output, err := c.getUserPastesUseCase.Execute(usecases.GetUserPastesInput{
+		UserID:   userID,
+		Page:     page,
+		PageSize: pageSize,
+	})
+	if err != nil {
+		writeUseCaseError(ctx, err)
+		return
+	}
+
+	responses := make([]pasteResponse, len(output.Pastes))
+	for i, p := range output.Pastes {
+		responses[i] = toPasteResponse(p)
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"pastes":     responses,
+		"page":       output.Page,
+		"pageSize":   output.PageSize,
+		"totalItems": output.TotalItems,
+		"totalPages": output.TotalPages,
+	})
+}
+
 func queryInt(ctx *gin.Context, key string, fallback int) int {
 	n, err := strconv.Atoi(ctx.Query(key))
 	if err != nil || n < 1 {
@@ -198,6 +230,7 @@ func (c *PasteController) GetPaste(ctx *gin.Context) {
 func (c *PasteController) RegisterRoutes(router *gin.RouterGroup, authMiddleware, optionalAuthMiddleware gin.HandlerFunc) {
 	v1 := router.Group("/v1/paste")
 	v1.GET("", c.GetPastes)
+	v1.GET("me", authMiddleware, c.GetUserPastes)
 	v1.POST("create/upload-url", authMiddleware, c.CreateSignedUploadUrl)
 	v1.POST("create", authMiddleware, c.CreatePaste)
 	v1.GET(":code", optionalAuthMiddleware, c.GetPaste)

@@ -23,11 +23,12 @@ func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)    { r
 func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return nil, nil }
 
 type mockPasteRepository struct {
-	existing      *pasteDomain.Paste
-	findErr       error
-	err           error
-	pastes        []*pasteDomain.Paste
-	findPublicErr error
+	existing        *pasteDomain.Paste
+	findErr         error
+	err             error
+	pastes          []*pasteDomain.Paste
+	findPublicErr   error
+	findByUserIDErr error
 }
 
 func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error { return m.err }
@@ -36,6 +37,9 @@ func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) {
 }
 func (m *mockPasteRepository) FindPublic() ([]*pasteDomain.Paste, error) {
 	return m.pastes, m.findPublicErr
+}
+func (m *mockPasteRepository) FindByUserID(_ string) ([]*pasteDomain.Paste, error) {
+	return m.pastes, m.findByUserIDErr
 }
 func (m *mockPasteRepository) DeleteByCode(_ string) error { return m.err }
 

@@ -306,8 +306,15 @@ func seedCompletePaste(t *testing.T, code string) {
 // exposure — used to verify that non-public pastes are excluded from listings.
 func seedPasteWithExposure(t *testing.T, code string, exposure pasteDomain.EXPOSURE) {
 	t.Helper()
+	seedPasteForUser(t, code, e2eUserID, exposure)
+}
 
-	paste, err := pasteDomain.Paste{}.New(code, e2eUserID, nil, nil, exposure, nil, nil, nil)
+// seedPasteForUser seeds only a paste record (no S3 object) owned by the given
+// user — used to verify per-user listings exclude other users' pastes.
+func seedPasteForUser(t *testing.T, code, userID string, exposure pasteDomain.EXPOSURE) {
+	t.Helper()
+
+	paste, err := pasteDomain.Paste{}.New(code, userID, nil, nil, exposure, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("failed to build paste: %v", err)
 	}
@@ -445,6 +452,128 @@ func TestGetPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t 
 	seedCompletePaste(t, "aB3x9Z3q")
 
 	w := doRequest(http.MethodGet, "/api/v1/paste?page=2&pageSize=2", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 paste on page 2, got %d", len(pastes))
+	}
+	if result["page"] != float64(2) {
+		t.Errorf("expected page 2, got %v", result["page"])
+	}
+	if result["pageSize"] != float64(2) {
+		t.Errorf("expected pageSize 2, got %v", result["pageSize"])
+	}
+	if result["totalItems"] != float64(3) {
+		t.Errorf("expected totalItems 3, got %v", result["totalItems"])
+	}
+	if result["totalPages"] != float64(2) {
+		t.Errorf("expected totalPages 2, got %v", result["totalPages"])
+	}
+}
+
+// --- GetUserPastes (me) ---
+
+func TestGetUserPastesMe_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/me", nil)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 0 {
+		t.Errorf("expected empty list, got %d items", len(pastes))
+	}
+	if result["totalItems"] != float64(0) {
+		t.Errorf("expected totalItems 0, got %v", result["totalItems"])
+	}
+}
+
+func TestGetUserPastesMe_WhenUserHasPastes_ThenShouldReturn200WithList(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedCompletePaste(t, "aB3x9Z2q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/me", nil)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 2 {
+		t.Fatalf("expected 2 pastes, got %d", len(pastes))
+	}
+	if result["page"] != float64(1) {
+		t.Errorf("expected page 1, got %v", result["page"])
+	}
+	if result["totalItems"] != float64(2) {
+		t.Errorf("expected totalItems 2, got %v", result["totalItems"])
+	}
+	if result["totalPages"] != float64(1) {
+		t.Errorf("expected totalPages 1, got %v", result["totalPages"])
+	}
+}
+
+func TestGetUserPastesMe_WhenPastesBelongToOtherUsers_ThenShouldExcludeThem(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedPasteForUser(t, "aB3x9Z2q", "b2c3d4e5-f6a7-8901-bcde-f12345678901", pasteDomain.PUBLIC)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/me", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 paste for authenticated user, got %d", len(pastes))
+	}
+	if result["totalItems"] != float64(1) {
+		t.Errorf("expected totalItems 1, got %v", result["totalItems"])
+	}
+}
+
+func TestGetUserPastesMe_WhenUserHasPrivateAndUnlistedPastes_ThenShouldIncludeThem(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedPasteWithExposure(t, "aB3x9Z1q", pasteDomain.PRIVATE)
+	seedPasteWithExposure(t, "aB3x9Z2q", pasteDomain.UNLISTED)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/me", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 2 {
+		t.Fatalf("expected 2 pastes owned by the user regardless of exposure, got %d", len(pastes))
+	}
+}
+
+func TestGetUserPastesMe_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedCompletePaste(t, "aB3x9Z2q")
+	seedCompletePaste(t, "aB3x9Z3q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste/me?page=2&pageSize=2", nil)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())

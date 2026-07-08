@@ -2,7 +2,6 @@ package pasteurl
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,8 +22,6 @@ type pasteUrlModel struct {
 
 func (pasteUrlModel) TableName() string { return "paste_urls" }
 
-const hashPartitions = 62
-
 func MigratePasteUrlTable(db *gorm.DB) error {
 	silentDB := db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 
@@ -37,24 +34,11 @@ func MigratePasteUrlTable(db *gorm.DB) error {
 			created_at   TIMESTAMPTZ NOT NULL,
 			PRIMARY KEY (id, paste_code),
 			UNIQUE       (paste_code)
-		) PARTITION BY HASH (paste_code);
+		);
 	`).Error; err != nil {
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
 			return err
-		}
-	}
-
-	for i := range hashPartitions {
-		if err := silentDB.Exec(fmt.Sprintf(`
-			CREATE TABLE IF NOT EXISTS paste_urls_p%d
-				PARTITION OF paste_urls
-				FOR VALUES WITH (modulus %d, remainder %d);
-		`, i, hashPartitions, i)).Error; err != nil {
-			var pgErr *pgconn.PgError
-			if !errors.As(err, &pgErr) || (pgErr.Code != "42P07" && pgErr.Code != "23505") {
-				return err
-			}
 		}
 	}
 

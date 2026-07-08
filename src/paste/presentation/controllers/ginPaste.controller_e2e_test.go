@@ -192,7 +192,7 @@ func buildTestRouter() *gin.Engine {
 		infraPasteStorage.NewS3PasteStorageGateway(testS3, s3.NewPresignClient(testS3), testBucket, testMinioEndpoint),
 	)
 	router := gin.New()
-	ctrl.RegisterRoutes(router.Group("/api"), injectUserID(e2eUserID))
+	ctrl.RegisterRoutes(router.Group("/api"), injectUserID(e2eUserID), injectUserID(e2eUserID))
 	return router
 }
 
@@ -348,12 +348,13 @@ func TestGetUserPastes_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *t
 	if w.Code != http.StatusOK {
 		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
 	}
-	var result []any
-	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 0 {
+		t.Errorf("expected empty list, got %d items", len(pastes))
 	}
-	if len(result) != 0 {
-		t.Errorf("expected empty list, got %d items", len(result))
+	if result["totalItems"] != float64(0) {
+		t.Errorf("expected totalItems 0, got %v", result["totalItems"])
 	}
 }
 
@@ -369,12 +370,51 @@ func TestGetUserPastes_WhenUserHasPastes_ThenShouldReturn200WithList(t *testing.
 	if w.Code != http.StatusOK {
 		t.Errorf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
 	}
-	var result []map[string]any
-	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 2 {
+		t.Fatalf("expected 2 pastes, got %d", len(pastes))
 	}
-	if len(result) != 2 {
-		t.Fatalf("expected 2 pastes, got %d", len(result))
+	if result["page"] != float64(1) {
+		t.Errorf("expected page 1, got %v", result["page"])
+	}
+	if result["totalItems"] != float64(2) {
+		t.Errorf("expected totalItems 2, got %v", result["totalItems"])
+	}
+	if result["totalPages"] != float64(1) {
+		t.Errorf("expected totalPages 1, got %v", result["totalPages"])
+	}
+}
+
+func TestGetUserPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedCompletePaste(t, "aB3x9Z2q")
+	seedCompletePaste(t, "aB3x9Z3q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste?page=2&pageSize=2", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 paste on page 2, got %d", len(pastes))
+	}
+	if result["page"] != float64(2) {
+		t.Errorf("expected page 2, got %v", result["page"])
+	}
+	if result["pageSize"] != float64(2) {
+		t.Errorf("expected pageSize 2, got %v", result["pageSize"])
+	}
+	if result["totalItems"] != float64(3) {
+		t.Errorf("expected totalItems 3, got %v", result["totalItems"])
+	}
+	if result["totalPages"] != float64(2) {
+		t.Errorf("expected totalPages 2, got %v", result["totalPages"])
 	}
 }
 

@@ -3,7 +3,6 @@ package paste
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,8 +31,6 @@ type pasteModel struct {
 
 func (pasteModel) TableName() string { return "pastes" }
 
-const hashPartitions = 62
-
 func MigratePasteTable(db *gorm.DB) error {
 	if err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS pastes (
@@ -49,26 +46,12 @@ func MigratePasteTable(db *gorm.DB) error {
 			salt            VARCHAR,
 			tags            TEXT,
 			PRIMARY KEY (id, code)
-		) PARTITION BY HASH (code);
+		);
 	`).Error; err != nil {
 		return err
 	}
 
 	silentDB := db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
-	for i := range hashPartitions {
-		if err := silentDB.Exec(fmt.Sprintf(`
-			CREATE TABLE IF NOT EXISTS pastes_p%d
-				PARTITION OF pastes
-				FOR VALUES WITH (modulus %d, remainder %d);
-		`, i, hashPartitions, i)).Error; err != nil {
-			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == "42P07" {
-				continue
-			}
-			return err
-		}
-	}
-
 	for _, ddl := range []string{
 		`CREATE UNIQUE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
 		`CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id)`,
@@ -166,7 +149,7 @@ func (r *GormPasteRepository) DeleteByCode(code string) error {
 
 func (r *GormPasteRepository) FindByUserID(userID string) ([]*domain.Paste, error) {
 	var models []pasteModel
-	if err := r.db.Where("user_id = ?", userID).Find(&models).Error; err != nil {
+	if err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	pastes := make([]*domain.Paste, 0, len(models))

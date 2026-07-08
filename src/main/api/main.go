@@ -72,7 +72,7 @@ func main() {
 	api := router.Group("/api")
 
 	userCtrl.RegisterRoutes(api)
-	pasteCtrl.RegisterRoutes(api, sharedMiddleware.Auth(tokenGateway))
+	pasteCtrl.RegisterRoutes(api, sharedMiddleware.Auth(tokenGateway), sharedMiddleware.OptionalAuth(tokenGateway))
 
 	port := getEnv("PORT", "8080")
 	log.Printf("server listening on :%s", port)

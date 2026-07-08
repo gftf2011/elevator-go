@@ -23,17 +23,19 @@ func (m *mockUserRepository) FindById(_ string) (*userDomain.User, error)    { r
 func (m *mockUserRepository) FindByEmail(_ string) (*userDomain.User, error) { return nil, nil }
 
 type mockPasteRepository struct {
-	existing        *pasteDomain.Paste
-	findErr         error
-	err             error
-	pastes          []*pasteDomain.Paste
-	findByUserIDErr error
+	existing      *pasteDomain.Paste
+	findErr       error
+	err           error
+	pastes        []*pasteDomain.Paste
+	findPublicErr error
 }
 
-func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error                 { return m.err }
-func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) { return m.existing, m.findErr }
-func (m *mockPasteRepository) FindByUserID(_ string) ([]*pasteDomain.Paste, error) {
-	return m.pastes, m.findByUserIDErr
+func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error { return m.err }
+func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) {
+	return m.existing, m.findErr
+}
+func (m *mockPasteRepository) FindPublic() ([]*pasteDomain.Paste, error) {
+	return m.pastes, m.findPublicErr
 }
 func (m *mockPasteRepository) DeleteByCode(_ string) error { return m.err }
 
@@ -58,10 +60,12 @@ type mockUnitOfWork struct {
 	userRepo     *mockUserRepository
 }
 
-func (m *mockUnitOfWork) PasteRepository() pasteRepositories.PasteRepository       { return m.pasteRepo }
-func (m *mockUnitOfWork) PasteUrlRepository() pasteRepositories.PasteUrlRepository { return m.pasteUrlRepo }
-func (m *mockUnitOfWork) UserRepository() userRepositories.UserRepository           { return m.userRepo }
-func (m *mockUnitOfWork) Do(fn func(sharedPorts.UnitOfWork) error) error            { return fn(m) }
+func (m *mockUnitOfWork) PasteRepository() pasteRepositories.PasteRepository { return m.pasteRepo }
+func (m *mockUnitOfWork) PasteUrlRepository() pasteRepositories.PasteUrlRepository {
+	return m.pasteUrlRepo
+}
+func (m *mockUnitOfWork) UserRepository() userRepositories.UserRepository { return m.userRepo }
+func (m *mockUnitOfWork) Do(fn func(sharedPorts.UnitOfWork) error) error  { return fn(m) }
 
 var validPasteUrl = &pasteRepositories.PasteUrl{
 	ID:         uuid.MustParse("00000000-0000-0000-0000-000000000001"),
@@ -241,7 +245,6 @@ func TestCreatePaste_WhenHeadObjectFails_ThenShouldReturnError(t *testing.T) {
 		t.Errorf("expected error %q, got %q", "head error", err.Error())
 	}
 }
-
 
 func TestCreatePaste_WhenCreatedWithFullParameters_ThenShouldReturnCreatedPaste(t *testing.T) {
 	title := "My Paste"

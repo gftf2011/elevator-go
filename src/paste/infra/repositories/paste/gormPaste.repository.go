@@ -147,9 +147,9 @@ func (r *GormPasteRepository) DeleteByCode(code string) error {
 	return r.db.Where("code = ?", code).Delete(&pasteModel{}).Error
 }
 
-func (r *GormPasteRepository) FindByUserID(userID string) ([]*domain.Paste, error) {
+func (r *GormPasteRepository) FindPublic() ([]*domain.Paste, error) {
 	var models []pasteModel
-	if err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&models).Error; err != nil {
+	if err := r.db.Where("exposure = ?", int(domain.PUBLIC)).Order("created_at DESC").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	pastes := make([]*domain.Paste, 0, len(models))

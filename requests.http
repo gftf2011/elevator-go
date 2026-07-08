@@ -25,11 +25,10 @@ Content-Type: application/json
   "password": "Secret@123"
 }
 
-########################
-### Get User Pastes  ###
-########################
-GET {{baseUrl}}/paste
-Authorization: Bearer {{token}}
+##########################
+### Get Public Pastes  ###
+##########################
+GET {{baseUrl}}/paste?page=1&pageSize=20
 
 ################################
 ### Create Signed Upload URL ###

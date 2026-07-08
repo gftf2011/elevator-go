@@ -7,13 +7,12 @@ import (
 
 const defaultPageSize = 20
 
-type GetUserPastesInput struct {
-	UserID   string
+type GetPublicPastesInput struct {
 	Page     int
 	PageSize int
 }
 
-type GetUserPastesOutput struct {
+type GetPublicPastesOutput struct {
 	Pastes     []*domain.Paste
 	Page       int
 	PageSize   int
@@ -21,22 +20,22 @@ type GetUserPastesOutput struct {
 	TotalPages int
 }
 
-type GetUserPastesUseCase struct {
+type GetPublicPastesUseCase struct {
 	uow sharedPorts.UnitOfWork
 }
 
-func NewGetUserPastesUseCase(uow sharedPorts.UnitOfWork) *GetUserPastesUseCase {
-	return &GetUserPastesUseCase{uow: uow}
+func NewGetPublicPastesUseCase(uow sharedPorts.UnitOfWork) *GetPublicPastesUseCase {
+	return &GetPublicPastesUseCase{uow: uow}
 }
 
-func (uc *GetUserPastesUseCase) Execute(input GetUserPastesInput) (*GetUserPastesOutput, error) {
+func (uc *GetPublicPastesUseCase) Execute(input GetPublicPastesInput) (*GetPublicPastesOutput, error) {
 	page := max(input.Page, 1)
 	pageSize := input.PageSize
 	if pageSize < 1 {
 		pageSize = defaultPageSize
 	}
 
-	pastes, err := uc.uow.PasteRepository().FindByUserID(input.UserID)
+	pastes, err := uc.uow.PasteRepository().FindPublic()
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +53,7 @@ func (uc *GetUserPastesUseCase) Execute(input GetUserPastesInput) (*GetUserPaste
 	start := min((page-1)*pageSize, totalItems)
 	end := min(start+pageSize, totalItems)
 
-	return &GetUserPastesOutput{
+	return &GetPublicPastesOutput{
 		Pastes:     active[start:end],
 		Page:       page,
 		PageSize:   pageSize,

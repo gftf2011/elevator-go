@@ -302,6 +302,20 @@ func seedCompletePaste(t *testing.T, code string) {
 	}
 }
 
+// seedPasteWithExposure seeds only a paste record (no S3 object) with the given
+// exposure — used to verify that non-public pastes are excluded from listings.
+func seedPasteWithExposure(t *testing.T, code string, exposure pasteDomain.EXPOSURE) {
+	t.Helper()
+
+	paste, err := pasteDomain.Paste{}.New(code, e2eUserID, nil, nil, exposure, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to build paste: %v", err)
+	}
+	if err := infraPasteRepo.NewGormPasteRepository(testDB).Save(paste); err != nil {
+		t.Fatalf("failed to seed paste: %v", err)
+	}
+}
+
 // seedPasteUrlWithObject uploads a real object to MinIO and inserts the corresponding
 // paste_url record so that CreatePaste can find it and tag it.
 func seedPasteUrlWithObject(t *testing.T, code string) {
@@ -337,9 +351,9 @@ func seedPasteUrlWithObject(t *testing.T, code string) {
 	}
 }
 
-// --- GetUserPastes ---
+// --- GetPastes ---
 
-func TestGetUserPastes_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *testing.T) {
+func TestGetPastes_WhenNoPastesExist_ThenShouldReturn200WithEmptyList(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
 
@@ -358,7 +372,7 @@ func TestGetUserPastes_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *t
 	}
 }
 
-func TestGetUserPastes_WhenUserHasPastes_ThenShouldReturn200WithList(t *testing.T) {
+func TestGetPastes_WhenPublicPastesExist_ThenShouldReturn200WithList(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
 
@@ -386,7 +400,43 @@ func TestGetUserPastes_WhenUserHasPastes_ThenShouldReturn200WithList(t *testing.
 	}
 }
 
-func TestGetUserPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t *testing.T) {
+func TestGetPastes_WhenCalledWithoutAuthentication_ThenShouldReturn200(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected public endpoint to return %d without auth, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+}
+
+func TestGetPastes_WhenPrivateOrUnlistedPastesExist_ThenShouldExcludeThem(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedPasteWithExposure(t, "aB3x9Z2q", pasteDomain.PRIVATE)
+	seedPasteWithExposure(t, "aB3x9Z3q", pasteDomain.UNLISTED)
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 public paste, got %d", len(pastes))
+	}
+	if result["totalItems"] != float64(1) {
+		t.Errorf("expected totalItems 1, got %v", result["totalItems"])
+	}
+}
+
+func TestGetPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
 

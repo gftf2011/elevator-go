@@ -35,12 +35,12 @@ func expiredPaste(code string) *pasteDomain.Paste {
 	return p
 }
 
-func TestGetUserPastes_WhenRepositoryFails_ThenShouldReturnError(t *testing.T) {
-	uc := NewGetUserPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{findByUserIDErr: errors.New("db error")}},
+func TestGetPublicPastes_WhenRepositoryFails_ThenShouldReturnError(t *testing.T) {
+	uc := NewGetPublicPastesUseCase(
+		&mockUnitOfWork{pasteRepo: &mockPasteRepository{findPublicErr: errors.New("db error")}},
 	)
 
-	_, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	_, err := uc.Execute(GetPublicPastesInput{})
 
 	if err == nil {
 		t.Fatal("expected error when repository fails, got nil")
@@ -50,12 +50,12 @@ func TestGetUserPastes_WhenRepositoryFails_ThenShouldReturnError(t *testing.T) {
 	}
 }
 
-func TestGetUserPastes_WhenNoPastesExist_ThenShouldReturnEmptySlice(t *testing.T) {
-	uc := NewGetUserPastesUseCase(
+func TestGetPublicPastes_WhenNoPastesExist_ThenShouldReturnEmptySlice(t *testing.T) {
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	output, err := uc.Execute(GetPublicPastesInput{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -65,14 +65,14 @@ func TestGetUserPastes_WhenNoPastesExist_ThenShouldReturnEmptySlice(t *testing.T
 	}
 }
 
-func TestGetUserPastes_WhenAllPastesAreActive_ThenShouldReturnAllPastes(t *testing.T) {
+func TestGetPublicPastes_WhenAllPastesAreActive_ThenShouldReturnAllPastes(t *testing.T) {
 	p1 := activePaste("aB3x9Z1q")
 	p2 := activePaste("cD4y8W2r")
-	uc := NewGetUserPastesUseCase(
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1, p2}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	output, err := uc.Execute(GetPublicPastesInput{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -82,14 +82,14 @@ func TestGetUserPastes_WhenAllPastesAreActive_ThenShouldReturnAllPastes(t *testi
 	}
 }
 
-func TestGetUserPastes_WhenSomePastesAreExpired_ThenShouldReturnOnlyActivePastes(t *testing.T) {
+func TestGetPublicPastes_WhenSomePastesAreExpired_ThenShouldReturnOnlyActivePastes(t *testing.T) {
 	active := activePaste("aB3x9Z1q")
 	expired := expiredPaste("eF5z7V3s")
-	uc := NewGetUserPastesUseCase(
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{active, expired}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	output, err := uc.Execute(GetPublicPastesInput{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -102,15 +102,15 @@ func TestGetUserPastes_WhenSomePastesAreExpired_ThenShouldReturnOnlyActivePastes
 	}
 }
 
-func TestGetUserPastes_WhenAllPastesAreExpired_ThenShouldReturnEmptySlice(t *testing.T) {
-	uc := NewGetUserPastesUseCase(
+func TestGetPublicPastes_WhenAllPastesAreExpired_ThenShouldReturnEmptySlice(t *testing.T) {
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{
 			expiredPaste("eF5z7V3s"),
 			expiredPaste("gH6a6U4t"),
 		}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	output, err := uc.Execute(GetPublicPastesInput{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -120,14 +120,14 @@ func TestGetUserPastes_WhenAllPastesAreExpired_ThenShouldReturnEmptySlice(t *tes
 	}
 }
 
-func TestGetUserPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultToFirstPage(t *testing.T) {
+func TestGetPublicPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultToFirstPage(t *testing.T) {
 	p1 := activePaste("aB3x9Z1q")
 	p2 := activePaste("cD4y8W2r")
-	uc := NewGetUserPastesUseCase(
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1, p2}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID})
+	output, err := uc.Execute(GetPublicPastesInput{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -146,15 +146,15 @@ func TestGetUserPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultToFirstPage(t
 	}
 }
 
-func TestGetUserPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPageSlice(t *testing.T) {
+func TestGetPublicPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPageSlice(t *testing.T) {
 	p1 := activePaste("aB3x9Z1q")
 	p2 := activePaste("cD4y8W2r")
 	p3 := activePaste("eF5z7V3s")
-	uc := NewGetUserPastesUseCase(
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1, p2, p3}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID, Page: 2, PageSize: 2})
+	output, err := uc.Execute(GetPublicPastesInput{Page: 2, PageSize: 2})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -170,13 +170,13 @@ func TestGetUserPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPag
 	}
 }
 
-func TestGetUserPastes_WhenPageBeyondTotalPages_ThenShouldReturnEmptySlice(t *testing.T) {
+func TestGetPublicPastes_WhenPageBeyondTotalPages_ThenShouldReturnEmptySlice(t *testing.T) {
 	p1 := activePaste("aB3x9Z1q")
-	uc := NewGetUserPastesUseCase(
+	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1}}},
 	)
 
-	output, err := uc.Execute(GetUserPastesInput{UserID: testUserID, Page: 5, PageSize: 10})
+	output, err := uc.Execute(GetPublicPastesInput{Page: 5, PageSize: 10})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

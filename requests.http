@@ -30,6 +30,11 @@ Content-Type: application/json
 ##########################
 GET {{baseUrl}}/paste?page=1&pageSize=20
 
+#####################################
+### Get Public Pastes (by title)  ###
+#####################################
+GET {{baseUrl}}/paste?page=1&pageSize=20&search=my paste
+
 ########################
 ### Get My Pastes    ###
 ########################

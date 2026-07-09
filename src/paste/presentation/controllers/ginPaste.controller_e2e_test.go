@@ -342,6 +342,20 @@ func seedExpiredPublicPaste(t *testing.T, code string) {
 	}
 }
 
+// seedPublicPasteWithTitle seeds a public paste (no S3 object) with the given
+// title — used to verify the title search query filters the public listing.
+func seedPublicPasteWithTitle(t *testing.T, code, title string) {
+	t.Helper()
+
+	paste, err := pasteDomain.Paste{}.New(code, e2eUserID, &title, nil, pasteDomain.PUBLIC, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to build paste: %v", err)
+	}
+	if err := infraPasteRepo.NewGormPasteRepository(testDB).Save(paste); err != nil {
+		t.Fatalf("failed to seed paste: %v", err)
+	}
+}
+
 // seedPasteUrlWithObject uploads a real object to MinIO and inserts the corresponding
 // paste_url record so that CreatePaste can find it and tag it.
 func seedPasteUrlWithObject(t *testing.T, code string) {
@@ -516,6 +530,65 @@ func TestGetPastes_WhenPasteHasExpired_ThenShouldExcludeItFromListing(t *testing
 	}
 }
 
+func TestGetPastes_WhenSearchMatchesTitle_ThenShouldReturnOnlyMatchingPastes(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedPublicPasteWithTitle(t, "aB3x9Z1q", "Golang Snippet")
+	seedPublicPasteWithTitle(t, "aB3x9Z2q", "Python Snippet")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste?search=golang", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 matching paste, got %d", len(pastes))
+	}
+	if result["totalItems"] != float64(1) {
+		t.Errorf("expected totalItems 1, got %v", result["totalItems"])
+	}
+}
+
+func TestGetPastes_WhenSearchMatchesNoTitle_ThenShouldReturnEmptyList(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedPublicPasteWithTitle(t, "aB3x9Z1q", "Golang Snippet")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste?search=nonexistent", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 0 {
+		t.Fatalf("expected 0 matching pastes, got %d", len(pastes))
+	}
+}
+
+func TestGetPastes_WhenSearchOmitted_ThenShouldReturnAllPastes(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedPublicPasteWithTitle(t, "aB3x9Z1q", "Golang Snippet")
+	seedPublicPasteWithTitle(t, "aB3x9Z2q", "Python Snippet")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 2 {
+		t.Fatalf("expected 2 pastes, got %d", len(pastes))
+	}
+}
+
 // --- GetUserPastes (me) ---
 
 func TestGetUserPastesMe_WhenUserHasNoPastes_ThenShouldReturn200WithEmptyList(t *testing.T) {
@@ -666,7 +739,6 @@ func TestCreateSignedUploadUrl_WhenSuccessful_ThenShouldReturn201WithCodeAndSign
 	skipIfShort(t)
 	truncateAll(t)
 
-
 	w := doRequest(http.MethodPost, "/api/v1/paste/create/upload-url", map[string]any{
 		"expiration_seconds": 900,
 	})
@@ -720,7 +792,6 @@ func TestCreatePaste_WhenCodeIsMissing_ThenShouldReturn400(t *testing.T) {
 func TestCreatePaste_WhenPasteUrlNotFound_ThenShouldReturn404(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-
 
 	w := doRequest(http.MethodPost, "/api/v1/paste/create", map[string]any{
 		"code": "nonexistent",
@@ -834,7 +905,6 @@ func TestGetPaste_WhenPasteNotFound_ThenShouldReturn404(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
 
-
 	w := doRequest(http.MethodGet, "/api/v1/paste/notExist", nil)
 
 	if w.Code != http.StatusNotFound {
@@ -886,7 +956,6 @@ func TestGetPaste_WhenSuccessful_ThenShouldReturnPasteAndDownloadUrl(t *testing.
 func TestGetPaste_WhenPasswordRequired_ThenNoPasswordShouldReturn401(t *testing.T) {
 	skipIfShort(t)
 	truncateAll(t)
-
 
 	// create paste with password via the API flow
 	seedPasteUrlWithObject(t, "aB3x9Z1q")

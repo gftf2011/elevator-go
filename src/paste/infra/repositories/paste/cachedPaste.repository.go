@@ -78,12 +78,12 @@ func (r *CachedPasteRepository) FindByCode(code string) (*pasteDomain.Paste, err
 	return paste, nil
 }
 
-func (r *CachedPasteRepository) FindPublic(limit, offset int) ([]*pasteDomain.Paste, error) {
-	return r.inner.FindPublic(limit, offset)
+func (r *CachedPasteRepository) FindPublic(limit, offset int, titleSearch string) ([]*pasteDomain.Paste, error) {
+	return r.inner.FindPublic(limit, offset, titleSearch)
 }
 
-func (r *CachedPasteRepository) CountPublic() (int64, error) {
-	return r.inner.CountPublic()
+func (r *CachedPasteRepository) CountPublic(titleSearch string) (int64, error) {
+	return r.inner.CountPublic(titleSearch)
 }
 
 func (r *CachedPasteRepository) FindByUserID(userID string) ([]*pasteDomain.Paste, error) {

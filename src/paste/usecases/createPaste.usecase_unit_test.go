@@ -33,18 +33,22 @@ type mockPasteRepository struct {
 	findByUserIDErr error
 	gotPublicLimit  int
 	gotPublicOffset int
+	gotPublicSearch string
+	gotCountSearch  string
 }
 
 func (m *mockPasteRepository) Save(_ *pasteDomain.Paste) error { return m.err }
 func (m *mockPasteRepository) FindByCode(_ string) (*pasteDomain.Paste, error) {
 	return m.existing, m.findErr
 }
-func (m *mockPasteRepository) FindPublic(limit, offset int) ([]*pasteDomain.Paste, error) {
+func (m *mockPasteRepository) FindPublic(limit, offset int, titleSearch string) ([]*pasteDomain.Paste, error) {
 	m.gotPublicLimit = limit
 	m.gotPublicOffset = offset
+	m.gotPublicSearch = titleSearch
 	return m.pastes, m.findPublicErr
 }
-func (m *mockPasteRepository) CountPublic() (int64, error) {
+func (m *mockPasteRepository) CountPublic(titleSearch string) (int64, error) {
+	m.gotCountSearch = titleSearch
 	return m.countPublic, m.countPublicErr
 }
 func (m *mockPasteRepository) FindByUserID(_ string) ([]*pasteDomain.Paste, error) {

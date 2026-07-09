@@ -78,11 +78,18 @@ func MigratePasteTable(db *gorm.DB) error {
 		return err
 	}
 
+	// pg_trgm backs the GIN index below so title ILIKE '%term%' can use an index
+	// scan instead of filtering every exposure-matched row.
+	if err := db.Exec(`CREATE EXTENSION IF NOT EXISTS pg_trgm`).Error; err != nil {
+		return err
+	}
+
 	silentDB := db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	for _, ddl := range []string{
 		`CREATE UNIQUE INDEX IF NOT EXISTS pastes_code_idx ON pastes (code)`,
 		`CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id)`,
 		`CREATE INDEX IF NOT EXISTS pastes_exposure_created_at_idx ON pastes (exposure, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS pastes_title_trgm_idx ON pastes USING gin (title gin_trgm_ops)`,
 	} {
 		if err := silentDB.Exec(ddl).Error; err != nil {
 			var pgErr *pgconn.PgError
@@ -176,10 +183,12 @@ func (r *GormPasteRepository) DeleteByCode(code string) error {
 	return r.db.Where("code = ?", code).Delete(&pasteModel{}).Error
 }
 
-func (r *GormPasteRepository) FindPublic(limit, offset int) ([]*domain.Paste, error) {
+func (r *GormPasteRepository) FindPublic(limit, offset int, titleSearch string) ([]*domain.Paste, error) {
 	var models []pasteModel
-	if err := r.db.
-		Where("exposure = ? AND (expires_at IS NULL OR expires_at > ?)", int(domain.PUBLIC), time.Now()).
+	query := r.db.
+		Where("exposure = ? AND (expires_at IS NULL OR expires_at > ?)", int(domain.PUBLIC), time.Now())
+	query = withTitleSearch(query, titleSearch)
+	if err := query.
 		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
@@ -197,14 +206,22 @@ func (r *GormPasteRepository) FindPublic(limit, offset int) ([]*domain.Paste, er
 	return pastes, nil
 }
 
-func (r *GormPasteRepository) CountPublic() (int64, error) {
+func (r *GormPasteRepository) CountPublic(titleSearch string) (int64, error) {
 	var count int64
-	if err := r.db.Model(&pasteModel{}).
-		Where("exposure = ? AND (expires_at IS NULL OR expires_at > ?)", int(domain.PUBLIC), time.Now()).
-		Count(&count).Error; err != nil {
+	query := r.db.Model(&pasteModel{}).
+		Where("exposure = ? AND (expires_at IS NULL OR expires_at > ?)", int(domain.PUBLIC), time.Now())
+	query = withTitleSearch(query, titleSearch)
+	if err := query.Count(&count).Error; err != nil {
 		return 0, err
 	}
 	return count, nil
+}
+
+func withTitleSearch(query *gorm.DB, titleSearch string) *gorm.DB {
+	if titleSearch == "" {
+		return query
+	}
+	return query.Where("title ILIKE ?", "%"+titleSearch+"%")
 }
 
 func (r *GormPasteRepository) FindByUserID(userID string) ([]*domain.Paste, error) {

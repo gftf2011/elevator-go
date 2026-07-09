@@ -10,6 +10,7 @@ const defaultPageSize = 20
 type GetPublicPastesInput struct {
 	Page     int
 	PageSize int
+	Search   string
 }
 
 type GetPublicPastesOutput struct {
@@ -35,12 +36,12 @@ func (uc *GetPublicPastesUseCase) Execute(input GetPublicPastesInput) (*GetPubli
 		pageSize = defaultPageSize
 	}
 
-	pastes, err := uc.uow.PasteRepository().FindPublic(pageSize, (page-1)*pageSize)
+	pastes, err := uc.uow.PasteRepository().FindPublic(pageSize, (page-1)*pageSize, input.Search)
 	if err != nil {
 		return nil, err
 	}
 
-	totalItems, err := uc.uow.PasteRepository().CountPublic()
+	totalItems, err := uc.uow.PasteRepository().CountPublic(input.Search)
 	if err != nil {
 		return nil, err
 	}

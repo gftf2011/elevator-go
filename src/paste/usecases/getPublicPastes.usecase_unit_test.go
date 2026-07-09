@@ -128,6 +128,37 @@ func TestGetPublicPastes_WhenPageAndPageSizeGiven_ThenShouldTranslateToLimitAndO
 	}
 }
 
+func TestGetPublicPastes_WhenSearchGiven_ThenShouldPassItToRepository(t *testing.T) {
+	repo := &mockPasteRepository{}
+	uc := NewGetPublicPastesUseCase(&mockUnitOfWork{pasteRepo: repo})
+
+	_, err := uc.Execute(GetPublicPastesInput{Search: "my title"})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if repo.gotPublicSearch != "my title" {
+		t.Errorf("expected FindPublic to be called with search %q, got %q", "my title", repo.gotPublicSearch)
+	}
+	if repo.gotCountSearch != "my title" {
+		t.Errorf("expected CountPublic to be called with search %q, got %q", "my title", repo.gotCountSearch)
+	}
+}
+
+func TestGetPublicPastes_WhenSearchOmitted_ThenShouldPassEmptyStringToRepository(t *testing.T) {
+	repo := &mockPasteRepository{}
+	uc := NewGetPublicPastesUseCase(&mockUnitOfWork{pasteRepo: repo})
+
+	_, err := uc.Execute(GetPublicPastesInput{})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if repo.gotPublicSearch != "" {
+		t.Errorf("expected FindPublic to be called with empty search, got %q", repo.gotPublicSearch)
+	}
+}
+
 func TestGetPublicPastes_WhenTotalDividesEvenlyByPageSize_ThenShouldComputeTotalPages(t *testing.T) {
 	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{countPublic: 40}},

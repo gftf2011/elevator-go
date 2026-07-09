@@ -140,10 +140,12 @@ func (c *PasteController) CreatePaste(ctx *gin.Context) {
 func (c *PasteController) GetPastes(ctx *gin.Context) {
 	page := queryInt(ctx, "page", 1)
 	pageSize := min(queryInt(ctx, "pageSize", 20), maxPageSize)
+	search := ctx.Query("search")
 
 	output, err := c.getPublicPastesUseCase.Execute(usecases.GetPublicPastesInput{
 		Page:     page,
 		PageSize: pageSize,
+		Search:   search,
 	})
 	if err != nil {
 		writeUseCaseError(ctx, err)

@@ -139,6 +139,26 @@ func newTestPaste(t *testing.T, id uuid.UUID, code string, title string) *domain
 	return paste
 }
 
+func TestMigratePasteTable_ThenShouldCreateTrigramExtensionAndIndex(t *testing.T) {
+	skipIfShort(t)
+
+	var extExists bool
+	if err := testDB.Raw(`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')`).Scan(&extExists).Error; err != nil {
+		t.Fatalf("failed to check pg_trgm extension: %v", err)
+	}
+	if !extExists {
+		t.Error("expected pg_trgm extension to be installed")
+	}
+
+	var idxExists bool
+	if err := testDB.Raw(`SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pastes_title_trgm_idx')`).Scan(&idxExists).Error; err != nil {
+		t.Fatalf("failed to check trigram index: %v", err)
+	}
+	if !idxExists {
+		t.Error("expected pastes_title_trgm_idx GIN index to exist")
+	}
+}
+
 func TestSave_WhenPasteIsValid_ThenShouldPersistWithoutError(t *testing.T) {
 	truncatePastes(t)
 
@@ -344,7 +364,7 @@ func TestFindPublic_WhenPublicPastesExist_ThenShouldReturnThem(t *testing.T) {
 		}
 	}
 
-	found, err := repo.FindPublic(10, 0)
+	found, err := repo.FindPublic(10, 0, "")
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
@@ -363,7 +383,7 @@ func TestFindPublic_WhenNoPublicPastesExist_ThenShouldReturnEmptySlice(t *testin
 
 	repo := NewGormPasteRepository(testDB)
 
-	found, err := repo.FindPublic(10, 0)
+	found, err := repo.FindPublic(10, 0, "")
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
@@ -396,7 +416,7 @@ func TestFindPublic_WhenExpiredPublicPastesExist_ThenShouldExcludeThem(t *testin
 		}
 	}
 
-	found, err := repo.FindPublic(10, 0)
+	found, err := repo.FindPublic(10, 0, "")
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
@@ -429,7 +449,7 @@ func TestFindPublic_WhenLimitAndOffsetGiven_ThenShouldPaginateInSQL(t *testing.T
 		}
 	}
 
-	found, err := repo.FindPublic(2, 1)
+	found, err := repo.FindPublic(2, 1, "")
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
@@ -438,6 +458,81 @@ func TestFindPublic_WhenLimitAndOffsetGiven_ThenShouldPaginateInSQL(t *testing.T
 	}
 	if found[0].Code != "aB3x9Z2q" || found[1].Code != "aB3x9Z3q" {
 		t.Errorf("expected pastes ordered by created_at desc starting at offset 1, got %q, %q", found[0].Code, found[1].Code)
+	}
+}
+
+func TestFindPublic_WhenTitleSearchGiven_ThenShouldFilterByTitleCaseInsensitively(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	golang := newTestPaste(t, testID, testCode, "Golang Snippet")
+	python := newTestPaste(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), "aB3x9Z2q", "Python Snippet")
+
+	for _, p := range []*domain.Paste{golang, python} {
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	found, err := repo.FindPublic(10, 0, "golang")
+	if err != nil {
+		t.Fatalf("unexpected error on FindPublic: %v", err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("expected 1 matching paste, got %d", len(found))
+	}
+	if found[0].Code != golang.Code {
+		t.Errorf("expected paste code %q, got %q", golang.Code, found[0].Code)
+	}
+}
+
+func TestFindPublic_WhenTitleSearchMatchesNothing_ThenShouldReturnEmptySlice(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	if err := repo.Save(newTestPaste(t, testID, testCode, "Golang Snippet")); err != nil {
+		t.Fatalf("unexpected error on Save: %v", err)
+	}
+
+	found, err := repo.FindPublic(10, 0, "nonexistent")
+	if err != nil {
+		t.Fatalf("unexpected error on FindPublic: %v", err)
+	}
+	if len(found) != 0 {
+		t.Fatalf("expected 0 matching pastes, got %d", len(found))
+	}
+}
+
+func TestCountPublic_WhenTitleSearchGiven_ThenShouldCountOnlyMatchingPastes(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	golang := newTestPaste(t, testID, testCode, "Golang Snippet")
+	python := newTestPaste(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), "aB3x9Z2q", "Python Snippet")
+
+	for _, p := range []*domain.Paste{golang, python} {
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	count, err := repo.CountPublic("snippet")
+	if err != nil {
+		t.Fatalf("unexpected error on CountPublic: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("expected count 2, got %d", count)
+	}
+
+	count, err = repo.CountPublic("golang")
+	if err != nil {
+		t.Fatalf("unexpected error on CountPublic: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected count 1, got %d", count)
 	}
 }
 
@@ -476,7 +571,7 @@ func TestCountPublic_WhenPublicAndOtherPastesExist_ThenShouldCountOnlyEligiblePu
 		}
 	}
 
-	count, err := repo.CountPublic()
+	count, err := repo.CountPublic("")
 	if err != nil {
 		t.Fatalf("unexpected error on CountPublic: %v", err)
 	}
@@ -490,7 +585,7 @@ func TestCountPublic_WhenNoPublicPastesExist_ThenShouldReturnZero(t *testing.T) 
 
 	repo := NewGormPasteRepository(testDB)
 
-	count, err := repo.CountPublic()
+	count, err := repo.CountPublic("")
 	if err != nil {
 		t.Fatalf("unexpected error on CountPublic: %v", err)
 	}

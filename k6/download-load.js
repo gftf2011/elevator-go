@@ -46,15 +46,15 @@ export const options = {
   scenarios: {
     download: {
       executor:        'constant-arrival-rate',
-      rate:            110,
+      rate:            120,
       timeUnit:        '0.2s',
       duration:        '1m',
-      preAllocatedVUs: 110,
-      maxVUs:          600,
+      preAllocatedVUs: 120,
+      maxVUs:          650,
     },
   },
   thresholds: {
-    'http_req_duration{name:get_paste}':      ['p(95)<300'],
+    'http_req_duration{name:get_paste}':      ['p(95)<100'],
     'http_req_duration{name:fetch_content}':  ['p(95)<100'],
     http_req_failed:                          ['rate<0.01'],
   },

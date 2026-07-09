@@ -35,7 +35,7 @@ func expiredPaste(code string) *pasteDomain.Paste {
 	return p
 }
 
-func TestGetPublicPastes_WhenRepositoryFails_ThenShouldReturnError(t *testing.T) {
+func TestGetPublicPastes_WhenFindPublicFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewGetPublicPastesUseCase(
 		&mockUnitOfWork{pasteRepo: &mockPasteRepository{findPublicErr: errors.New("db error")}},
 	)
@@ -50,22 +50,22 @@ func TestGetPublicPastes_WhenRepositoryFails_ThenShouldReturnError(t *testing.T)
 	}
 }
 
-func TestGetPublicPastes_WhenNoPastesExist_ThenShouldReturnEmptySlice(t *testing.T) {
+func TestGetPublicPastes_WhenCountPublicFails_ThenShouldReturnError(t *testing.T) {
 	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{}}},
+		&mockUnitOfWork{pasteRepo: &mockPasteRepository{countPublicErr: errors.New("count error")}},
 	)
 
-	output, err := uc.Execute(GetPublicPastesInput{})
+	_, err := uc.Execute(GetPublicPastesInput{})
 
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if err == nil {
+		t.Fatal("expected error when count fails, got nil")
 	}
-	if len(output.Pastes) != 0 {
-		t.Errorf("expected 0 pastes, got %d", len(output.Pastes))
+	if err.Error() != "count error" {
+		t.Errorf("expected error %q, got %q", "count error", err.Error())
 	}
 }
 
-func TestGetPublicPastes_WhenAllPastesAreActive_ThenShouldReturnAllPastes(t *testing.T) {
+func TestGetPublicPastes_WhenRepositoryReturnsPastes_ThenShouldReturnThemAsIs(t *testing.T) {
 	p1 := activePaste("aB3x9Z1q")
 	p2 := activePaste("cD4y8W2r")
 	uc := NewGetPublicPastesUseCase(
@@ -82,50 +82,9 @@ func TestGetPublicPastes_WhenAllPastesAreActive_ThenShouldReturnAllPastes(t *tes
 	}
 }
 
-func TestGetPublicPastes_WhenSomePastesAreExpired_ThenShouldReturnOnlyActivePastes(t *testing.T) {
-	active := activePaste("aB3x9Z1q")
-	expired := expiredPaste("eF5z7V3s")
-	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{active, expired}}},
-	)
-
-	output, err := uc.Execute(GetPublicPastesInput{})
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(output.Pastes) != 1 {
-		t.Errorf("expected 1 active paste, got %d", len(output.Pastes))
-	}
-	if output.Pastes[0].Code != active.Code {
-		t.Errorf("expected active paste code %q, got %q", active.Code, output.Pastes[0].Code)
-	}
-}
-
-func TestGetPublicPastes_WhenAllPastesAreExpired_ThenShouldReturnEmptySlice(t *testing.T) {
-	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{
-			expiredPaste("eF5z7V3s"),
-			expiredPaste("gH6a6U4t"),
-		}}},
-	)
-
-	output, err := uc.Execute(GetPublicPastesInput{})
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(output.Pastes) != 0 {
-		t.Errorf("expected 0 pastes after filtering, got %d", len(output.Pastes))
-	}
-}
-
-func TestGetPublicPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultToFirstPage(t *testing.T) {
-	p1 := activePaste("aB3x9Z1q")
-	p2 := activePaste("cD4y8W2r")
-	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1, p2}}},
-	)
+func TestGetPublicPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultAndRequestFirstOffset(t *testing.T) {
+	repo := &mockPasteRepository{}
+	uc := NewGetPublicPastesUseCase(&mockUnitOfWork{pasteRepo: repo})
 
 	output, err := uc.Execute(GetPublicPastesInput{})
 
@@ -138,50 +97,87 @@ func TestGetPublicPastes_WhenPageAndPageSizeOmitted_ThenShouldDefaultToFirstPage
 	if output.PageSize != defaultPageSize {
 		t.Errorf("expected default page size %d, got %d", defaultPageSize, output.PageSize)
 	}
-	if output.TotalItems != 2 {
-		t.Errorf("expected totalItems 2, got %d", output.TotalItems)
+	if repo.gotPublicLimit != defaultPageSize {
+		t.Errorf("expected repository to be called with limit %d, got %d", defaultPageSize, repo.gotPublicLimit)
 	}
-	if output.TotalPages != 1 {
-		t.Errorf("expected totalPages 1, got %d", output.TotalPages)
+	if repo.gotPublicOffset != 0 {
+		t.Errorf("expected repository to be called with offset 0, got %d", repo.gotPublicOffset)
 	}
 }
 
-func TestGetPublicPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPageSlice(t *testing.T) {
-	p1 := activePaste("aB3x9Z1q")
-	p2 := activePaste("cD4y8W2r")
-	p3 := activePaste("eF5z7V3s")
-	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1, p2, p3}}},
-	)
+func TestGetPublicPastes_WhenPageAndPageSizeGiven_ThenShouldTranslateToLimitAndOffset(t *testing.T) {
+	repo := &mockPasteRepository{}
+	uc := NewGetPublicPastesUseCase(&mockUnitOfWork{pasteRepo: repo})
 
-	output, err := uc.Execute(GetPublicPastesInput{Page: 2, PageSize: 2})
+	output, err := uc.Execute(GetPublicPastesInput{Page: 3, PageSize: 10})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(output.Pastes) != 1 {
-		t.Fatalf("expected 1 paste on page 2, got %d", len(output.Pastes))
+	if output.Page != 3 {
+		t.Errorf("expected page 3, got %d", output.Page)
 	}
-	if output.Pastes[0].Code != p3.Code {
-		t.Errorf("expected paste code %q, got %q", p3.Code, output.Pastes[0].Code)
+	if output.PageSize != 10 {
+		t.Errorf("expected pageSize 10, got %d", output.PageSize)
+	}
+	if repo.gotPublicLimit != 10 {
+		t.Errorf("expected repository to be called with limit 10, got %d", repo.gotPublicLimit)
+	}
+	if repo.gotPublicOffset != 20 {
+		t.Errorf("expected repository to be called with offset 20, got %d", repo.gotPublicOffset)
+	}
+}
+
+func TestGetPublicPastes_WhenTotalDividesEvenlyByPageSize_ThenShouldComputeTotalPages(t *testing.T) {
+	uc := NewGetPublicPastesUseCase(
+		&mockUnitOfWork{pasteRepo: &mockPasteRepository{countPublic: 40}},
+	)
+
+	output, err := uc.Execute(GetPublicPastesInput{PageSize: 20})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if output.TotalItems != 40 {
+		t.Errorf("expected totalItems 40, got %d", output.TotalItems)
 	}
 	if output.TotalPages != 2 {
 		t.Errorf("expected totalPages 2, got %d", output.TotalPages)
 	}
 }
 
-func TestGetPublicPastes_WhenPageBeyondTotalPages_ThenShouldReturnEmptySlice(t *testing.T) {
-	p1 := activePaste("aB3x9Z1q")
+func TestGetPublicPastes_WhenTotalDoesNotDivideEvenlyByPageSize_ThenShouldRoundTotalPagesUp(t *testing.T) {
 	uc := NewGetPublicPastesUseCase(
-		&mockUnitOfWork{pasteRepo: &mockPasteRepository{pastes: []*pasteDomain.Paste{p1}}},
+		&mockUnitOfWork{pasteRepo: &mockPasteRepository{countPublic: 41}},
 	)
 
-	output, err := uc.Execute(GetPublicPastesInput{Page: 5, PageSize: 10})
+	output, err := uc.Execute(GetPublicPastesInput{PageSize: 20})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(output.Pastes) != 0 {
-		t.Errorf("expected 0 pastes beyond total pages, got %d", len(output.Pastes))
+	if output.TotalItems != 41 {
+		t.Errorf("expected totalItems 41, got %d", output.TotalItems)
+	}
+	if output.TotalPages != 3 {
+		t.Errorf("expected totalPages 3, got %d", output.TotalPages)
+	}
+}
+
+func TestGetPublicPastes_WhenNoPublicPastesExist_ThenShouldReturnZeroTotals(t *testing.T) {
+	uc := NewGetPublicPastesUseCase(
+		&mockUnitOfWork{pasteRepo: &mockPasteRepository{}},
+	)
+
+	output, err := uc.Execute(GetPublicPastesInput{})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if output.TotalItems != 0 {
+		t.Errorf("expected totalItems 0, got %d", output.TotalItems)
+	}
+	if output.TotalPages != 0 {
+		t.Errorf("expected totalPages 0, got %d", output.TotalPages)
 	}
 }

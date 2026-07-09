@@ -344,7 +344,7 @@ func TestFindPublic_WhenPublicPastesExist_ThenShouldReturnThem(t *testing.T) {
 		}
 	}
 
-	found, err := repo.FindPublic()
+	found, err := repo.FindPublic(10, 0)
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
@@ -363,12 +363,139 @@ func TestFindPublic_WhenNoPublicPastesExist_ThenShouldReturnEmptySlice(t *testin
 
 	repo := NewGormPasteRepository(testDB)
 
-	found, err := repo.FindPublic()
+	found, err := repo.FindPublic(10, 0)
 	if err != nil {
 		t.Fatalf("unexpected error on FindPublic: %v", err)
 	}
 	if len(found) != 0 {
 		t.Fatalf("expected 0 pastes, got %d", len(found))
+	}
+}
+
+func TestFindPublic_WhenExpiredPublicPastesExist_ThenShouldExcludeThem(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	active := newTestPaste(t, testID, testCode, "Active")
+
+	expiredTitle := "Expired"
+	expired, err := domain.Paste{}.Existing(
+		uuid.MustParse("00000000-0000-0000-0000-000000000004"), "expCode1",
+		testUserID, &expiredTitle,
+		pasteEnums.TEN_MINUTES, domain.PUBLIC, nil, nil, nil, nil,
+		time.Now().Add(-20*time.Minute),
+	)
+	if err != nil {
+		t.Fatalf("failed to build expired paste: %v", err)
+	}
+
+	for _, p := range []*domain.Paste{active, expired} {
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	found, err := repo.FindPublic(10, 0)
+	if err != nil {
+		t.Fatalf("unexpected error on FindPublic: %v", err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("expected 1 non-expired public paste, got %d", len(found))
+	}
+	if found[0].Code != active.Code {
+		t.Errorf("expected paste code %q, got %q", active.Code, found[0].Code)
+	}
+}
+
+func TestFindPublic_WhenLimitAndOffsetGiven_ThenShouldPaginateInSQL(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	base := time.Now()
+	for i, code := range []string{"aB3x9Z1q", "aB3x9Z2q", "aB3x9Z3q"} {
+		title := fmt.Sprintf("Paste %d", i)
+		p, err := domain.Paste{}.Existing(
+			uuid.New(), code, testUserID, &title,
+			pasteEnums.NEVER, domain.PUBLIC, nil, nil, nil, nil,
+			base.Add(time.Duration(-i)*time.Minute),
+		)
+		if err != nil {
+			t.Fatalf("failed to build paste: %v", err)
+		}
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	found, err := repo.FindPublic(2, 1)
+	if err != nil {
+		t.Fatalf("unexpected error on FindPublic: %v", err)
+	}
+	if len(found) != 2 {
+		t.Fatalf("expected 2 pastes on the requested page, got %d", len(found))
+	}
+	if found[0].Code != "aB3x9Z2q" || found[1].Code != "aB3x9Z3q" {
+		t.Errorf("expected pastes ordered by created_at desc starting at offset 1, got %q, %q", found[0].Code, found[1].Code)
+	}
+}
+
+func TestCountPublic_WhenPublicAndOtherPastesExist_ThenShouldCountOnlyEligiblePublicPastes(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	paste1 := newTestPaste(t, testID, testCode, "First")
+	paste2 := newTestPaste(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), "aB3x9Z2q", "Second")
+
+	privateTitle := "Private"
+	private, err := domain.Paste{}.Existing(
+		uuid.MustParse("00000000-0000-0000-0000-000000000002"), "othrCode",
+		"b2c3d4e5-f6a7-8901-bcde-f12345678901", &privateTitle,
+		pasteEnums.NEVER, domain.PRIVATE, nil, nil, nil, nil, time.Now(),
+	)
+	if err != nil {
+		t.Fatalf("failed to build private paste: %v", err)
+	}
+
+	expiredTitle := "Expired"
+	expired, err := domain.Paste{}.Existing(
+		uuid.MustParse("00000000-0000-0000-0000-000000000004"), "expCode1",
+		testUserID, &expiredTitle,
+		pasteEnums.TEN_MINUTES, domain.PUBLIC, nil, nil, nil, nil,
+		time.Now().Add(-20*time.Minute),
+	)
+	if err != nil {
+		t.Fatalf("failed to build expired paste: %v", err)
+	}
+
+	for _, p := range []*domain.Paste{paste1, paste2, private, expired} {
+		if err := repo.Save(p); err != nil {
+			t.Fatalf("unexpected error on Save: %v", err)
+		}
+	}
+
+	count, err := repo.CountPublic()
+	if err != nil {
+		t.Fatalf("unexpected error on CountPublic: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("expected count 2, got %d", count)
+	}
+}
+
+func TestCountPublic_WhenNoPublicPastesExist_ThenShouldReturnZero(t *testing.T) {
+	truncatePastes(t)
+
+	repo := NewGormPasteRepository(testDB)
+
+	count, err := repo.CountPublic()
+	if err != nil {
+		t.Fatalf("unexpected error on CountPublic: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected count 0, got %d", count)
 	}
 }
 

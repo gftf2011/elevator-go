@@ -105,6 +105,7 @@ func (Paste) New(code string, userId string, title *string, expirationType *past
 		Password:       hashedPassword,
 		Salt:           salt,
 		Tags:           tags,
+		ExpiresAt:      expiresAt(*expirationType, createdAt),
 	}
 
 	return paste, nil
@@ -144,12 +145,17 @@ func (Paste) Existing(
 		Password:       hashedPassword,
 		Salt:           salt,
 		Tags:           tags,
+		ExpiresAt:      expiresAt(expirationType, createdAt),
 	}, nil
 }
 
-func (p *Paste) IsExpired() bool {
+// expiresAt computes the absolute expiry instant for an expiration type relative
+// to createdAt, or nil when the type never expires. Persisted alongside the
+// paste so expired rows can be filtered directly in SQL instead of loading
+// every row to evaluate IsExpired() in application code.
+func expiresAt(expirationType pasteEnums.EXPIRATION_TYPE, createdAt time.Time) *time.Time {
 	var duration time.Duration
-	switch p.ExpirationType {
+	switch expirationType {
 	case pasteEnums.TEN_MINUTES:
 		duration = 10 * time.Minute
 	case pasteEnums.ONE_HOUR:
@@ -169,9 +175,15 @@ func (p *Paste) IsExpired() bool {
 	case pasteEnums.ONE_YEAR:
 		duration = 365 * 24 * time.Hour
 	default:
-		return false
+		return nil
 	}
-	return time.Now().After(p.CreatedAt.Add(duration))
+	expiry := createdAt.Add(duration)
+	return &expiry
+}
+
+func (p *Paste) IsExpired() bool {
+	exp := expiresAt(p.ExpirationType, p.CreatedAt)
+	return exp != nil && time.Now().After(*exp)
 }
 
 func (p *Paste) VerifyPassword(password string) bool {
@@ -203,4 +215,5 @@ type Paste struct {
 	Password       *string
 	Salt           *string
 	Tags           *[]string
+	ExpiresAt      *time.Time
 }

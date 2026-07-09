@@ -35,29 +35,23 @@ func (uc *GetPublicPastesUseCase) Execute(input GetPublicPastesInput) (*GetPubli
 		pageSize = defaultPageSize
 	}
 
-	pastes, err := uc.uow.PasteRepository().FindPublic()
+	pastes, err := uc.uow.PasteRepository().FindPublic(pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
 	}
 
-	active := make([]*domain.Paste, 0, len(pastes))
-	for _, p := range pastes {
-		if !p.IsExpired() {
-			active = append(active, p)
-		}
+	totalItems, err := uc.uow.PasteRepository().CountPublic()
+	if err != nil {
+		return nil, err
 	}
 
-	totalItems := len(active)
-	totalPages := (totalItems + pageSize - 1) / pageSize
-
-	start := min((page-1)*pageSize, totalItems)
-	end := min(start+pageSize, totalItems)
+	totalPages := (int(totalItems) + pageSize - 1) / pageSize
 
 	return &GetPublicPastesOutput{
-		Pastes:     active[start:end],
+		Pastes:     pastes,
 		Page:       page,
 		PageSize:   pageSize,
-		TotalItems: totalItems,
+		TotalItems: int(totalItems),
 		TotalPages: totalPages,
 	}, nil
 }

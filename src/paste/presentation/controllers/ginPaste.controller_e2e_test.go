@@ -323,6 +323,25 @@ func seedPasteForUser(t *testing.T, code, userID string, exposure pasteDomain.EX
 	}
 }
 
+// seedExpiredPublicPaste seeds a public paste (no S3 object) whose expiration
+// window has already elapsed — used to verify the public listing excludes it.
+func seedExpiredPublicPaste(t *testing.T, code string) {
+	t.Helper()
+
+	title := "Expired"
+	paste, err := pasteDomain.Paste{}.Existing(
+		uuid.New(), code, e2eUserID, &title,
+		pasteEnums.TEN_MINUTES, pasteDomain.PUBLIC, nil, nil, nil, nil,
+		time.Now().Add(-20*time.Minute),
+	)
+	if err != nil {
+		t.Fatalf("failed to build expired paste: %v", err)
+	}
+	if err := infraPasteRepo.NewGormPasteRepository(testDB).Save(paste); err != nil {
+		t.Fatalf("failed to seed expired paste: %v", err)
+	}
+}
+
 // seedPasteUrlWithObject uploads a real object to MinIO and inserts the corresponding
 // paste_url record so that CreatePaste can find it and tag it.
 func seedPasteUrlWithObject(t *testing.T, code string) {
@@ -472,6 +491,28 @@ func TestGetPastes_WhenPageSizeSmallerThanTotal_ThenShouldReturnRequestedPage(t 
 	}
 	if result["totalPages"] != float64(2) {
 		t.Errorf("expected totalPages 2, got %v", result["totalPages"])
+	}
+}
+
+func TestGetPastes_WhenPasteHasExpired_ThenShouldExcludeItFromListing(t *testing.T) {
+	skipIfShort(t)
+	truncateAll(t)
+
+	seedCompletePaste(t, "aB3x9Z1q")
+	seedExpiredPublicPaste(t, "aB3x9Z2q")
+
+	w := doRequest(http.MethodGet, "/api/v1/paste", nil)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	result := decodeBody(t, w)
+	pastes, _ := result["pastes"].([]any)
+	if len(pastes) != 1 {
+		t.Fatalf("expected 1 non-expired paste, got %d", len(pastes))
+	}
+	if result["totalItems"] != float64(1) {
+		t.Errorf("expected totalItems 1, got %v", result["totalItems"])
 	}
 }
 

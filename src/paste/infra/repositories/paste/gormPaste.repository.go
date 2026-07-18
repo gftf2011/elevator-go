@@ -179,10 +179,6 @@ func (r *GormPasteRepository) Save(paste *domain.Paste) error {
 	return nil
 }
 
-func (r *GormPasteRepository) DeleteByCode(code string) error {
-	return r.db.Where("code = ?", code).Delete(&pasteModel{}).Error
-}
-
 func (r *GormPasteRepository) FindPublic(limit, offset int, titleSearch string) ([]*domain.Paste, error) {
 	var models []pasteModel
 	query := r.db.

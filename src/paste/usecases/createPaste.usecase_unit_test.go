@@ -54,7 +54,6 @@ func (m *mockPasteRepository) CountPublic(titleSearch string) (int64, error) {
 func (m *mockPasteRepository) FindByUserID(_ string) ([]*pasteDomain.Paste, error) {
 	return m.pastes, m.findByUserIDErr
 }
-func (m *mockPasteRepository) DeleteByCode(_ string) error { return m.err }
 
 type mockPasteUrlRepository struct {
 	pasteUrl      *pasteRepositories.PasteUrl

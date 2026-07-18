@@ -70,39 +70,6 @@ func TestCachedFindByCode_WhenPasteNotInDBOrCache_ThenReturnsNil(t *testing.T) {
 	}
 }
 
-func TestCachedDeleteByCode_WhenCalled_ThenDeletesFromDBAndEvictsFromCache(t *testing.T) {
-	skipIfShort(t)
-	truncatePastes(t)
-	flushRedis(t)
-
-	inner := NewGormPasteRepository(testDB)
-	repo := NewCachedPasteRepository(testRedisClient, inner)
-
-	paste := newTestPaste(t, testID, testCode, "Delete Test")
-	if err := inner.Save(paste); err != nil {
-		t.Fatalf("unexpected error on Save: %v", err)
-	}
-
-	// Populate cache.
-	if _, err := repo.FindByCode(testCode); err != nil {
-		t.Fatalf("unexpected error populating cache: %v", err)
-	}
-
-	// Delete via cached repo — must remove from both DB and cache.
-	if err := repo.DeleteByCode(testCode); err != nil {
-		t.Fatalf("unexpected error on DeleteByCode: %v", err)
-	}
-
-	// Both DB and cache are empty: FindByCode must return nil.
-	result, err := repo.FindByCode(testCode)
-	if err != nil {
-		t.Fatalf("unexpected error after delete: %v", err)
-	}
-	if result != nil {
-		t.Errorf("expected nil after delete, got paste with code %q", result.Code)
-	}
-}
-
 func TestCachedFindByCode_WhenCachePopulated_ThenTTLShouldBe24Hours(t *testing.T) {
 	skipIfShort(t)
 	truncatePastes(t)

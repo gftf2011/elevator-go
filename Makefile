@@ -1,5 +1,6 @@
 .PHONY: test-unit test-integration test-e2e \
 	test-load-upload test-load-download \
+	monitor-db-connections \
 	dev dev-down
 
 test-unit:
@@ -26,3 +27,7 @@ test-load-upload:
 
 test-load-download:
 	$(K6_RUN) k6/download-load.js
+
+monitor-db-connections:
+	docker compose -f docker/dev/docker-compose.yml exec -T postgres \
+		sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT state, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY state ORDER BY state;"'

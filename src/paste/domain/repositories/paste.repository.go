@@ -14,5 +14,4 @@ type PasteRepository interface {
 	FindPublic(limit, offset int, titleSearch string) ([]*domain.Paste, error)
 	CountPublic(titleSearch string) (int64, error)
 	FindByUserID(userID string) ([]*domain.Paste, error)
-	DeleteByCode(code string) error
 }

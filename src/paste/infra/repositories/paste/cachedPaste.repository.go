@@ -90,10 +90,3 @@ func (r *CachedPasteRepository) FindByUserID(userID string) ([]*pasteDomain.Past
 	return r.inner.FindByUserID(userID)
 }
 
-func (r *CachedPasteRepository) DeleteByCode(code string) error {
-	if err := r.inner.DeleteByCode(code); err != nil {
-		return err
-	}
-	r.cache.Del(context.Background(), pasteCacheKey(code))
-	return nil
-}

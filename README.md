@@ -4,7 +4,7 @@ A pastebin backend service written in Go, following clean architecture principle
 
 ## Overview
 
-elevator-go exposes a REST API for creating and managing pastes stored in S3-compatible object storage. Paste codes are pre-generated and pooled in Redis to enable fast, conflict-free URL assignment. Users authenticate via JWT.
+PasteBin Clone which exposes a REST API for creating and managing pastes stored in S3-compatible object storage. Paste codes are pre-generated and pooled in Redis to enable fast, conflict-free URL assignment. Users authenticate via JWT.
 
 ## Tech Stack
 

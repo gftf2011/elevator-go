@@ -181,16 +181,15 @@ POST /api/v1/paste/create
 | Value | Meaning |
 |---|---|
 | `0` | Never |
-| `1` | Burn after read |
-| `2` | 10 minutes |
-| `3` | 1 hour |
-| `4` | 1 day |
-| `5` | 1 week |
-| `6` | 2 weeks |
-| `7` | 1 month |
-| `8` | 2 months |
-| `9` | 6 months |
-| `10` | 1 year |
+| `1` | 10 minutes |
+| `2` | 1 hour |
+| `3` | 1 day |
+| `4` | 1 week |
+| `5` | 2 weeks |
+| `6` | 1 month |
+| `7` | 2 months |
+| `8` | 6 months |
+| `9` | 1 year |
 
 **`exposure`** values: `0` = public, `1` = private, `2` = unlisted.
 
